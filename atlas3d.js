@@ -147,7 +147,7 @@
       gl_Position = vec4(aspectAdj * uScale, ndcZ, 1.0);
 
       vFlashDot = clamp(abs(n3.z), 0.22, 1.0);
-      vNdV = clamp(abs(n3.z) - abs(uYawY) * 0.16, 0.0, 1.0);
+      vNdV = clamp(abs(n3.z), 0.0, 1.0);
       vWingDist = wing;
     }
   `;
@@ -167,20 +167,20 @@
 
     out vec4 fragColor;
 
-    // Thin-film interference palette: electric cyan -> deep cobalt -> ultraviolet -> emerald
+    // Physically grounded Bragg thin-film spectrum: emerald -> cyan -> royal cobalt -> deep indigo
     vec3 thinFilmSpectrum(float phase) {
-      vec3 cyan = vec3(0.09, 0.86, 1.00);
-      vec3 cobalt = vec3(0.11, 0.36, 1.00);
-      vec3 ultra = vec3(0.52, 0.24, 1.00);
-      vec3 emerald = vec3(0.16, 0.92, 0.68);
+      vec3 emerald = vec3(0.08, 0.93, 0.74);
+      vec3 cyan = vec3(0.05, 0.82, 1.00);
+      vec3 cobalt = vec3(0.08, 0.32, 1.00);
+      vec3 ultra = vec3(0.24, 0.09, 0.82);
 
       float p = clamp(phase, 0.0, 1.0);
-      if (p < 0.35) {
-        return mix(emerald, cyan, p / 0.35);
-      } else if (p < 0.72) {
-        return mix(cyan, cobalt, (p - 0.35) / 0.37);
+      if (p < 0.34) {
+        return mix(emerald, cyan, p / 0.34);
+      } else if (p < 0.70) {
+        return mix(cyan, cobalt, (p - 0.34) / 0.36);
       }
-      return mix(cobalt, ultra, (p - 0.72) / 0.28);
+      return mix(cobalt, ultra, (p - 0.70) / 0.30);
     }
 
     void main() {
@@ -192,15 +192,16 @@
       float flashMod = mix(0.82, 1.12, specAngle) * (1.0 + uFlashBoost * 0.22 * vWingDist);
       col = pow(max(col, 0.0), vec3(1.12)) * 1.06 * flashMod;
 
-      // Real view-angle thin-film structural iridescence on chitin wing scales
+      // Real asymmetric view-angle Bragg iridescence with jet-black veins preserved (zero floor lift)
       if (uIridescent > 0.01) {
         float blueMask = smoothstep(0.06, 0.42, tex.b - tex.r * 0.55) * smoothstep(0.12, 0.55, max(tex.b, tex.g));
         float grazing = 1.0 - clamp(vNdV, 0.0, 1.0);
-        float tiltShift = clamp(0.32 + grazing * 0.88 + abs(uYawY) * 0.32 - uTiltX * 0.25, 0.0, 1.0);
+        float tiltShift = clamp(0.14 + pow(grazing, 0.85) * 0.84 + (vWingDist - 0.5) * 0.10 - uTiltX * 0.12, 0.0, 1.0);
         vec3 filmCol = thinFilmSpectrum(tiltShift);
         float lum = dot(col, vec3(0.299, 0.587, 0.114));
-        float shiftStrength = uIridescent * blueMask * clamp(0.22 + grazing * 0.95 + abs(uYawY) * 0.45, 0.0, 0.92);
-        col = mix(col, filmCol * max(lum * 1.48, 0.26), shiftStrength);
+        float angularReflect = mix(1.22, 0.56, smoothstep(0.42, 0.92, grazing));
+        float shiftStrength = uIridescent * blueMask * clamp(0.24 + grazing * 0.92 + abs(uYawY) * 0.42, 0.0, 0.94);
+        col = mix(col, filmCol * (lum * 1.52 * angularReflect), shiftStrength);
       }
 
       float luma = dot(col, vec3(0.299, 0.587, 0.114));
@@ -393,6 +394,28 @@
           this.progB = progB;
           this.progP = progP;
 
+          // Cache all uniform locations once (zero per-frame getUniformLocation calls)
+          this.uB = {
+            uTex: gl.getUniformLocation(progB, "uTex"),
+            uScale: gl.getUniformLocation(progB, "uScale"),
+            uAspect: gl.getUniformLocation(progB, "uAspect"),
+            uRot: gl.getUniformLocation(progB, "uRot"),
+            uFlap: gl.getUniformLocation(progB, "uFlap"),
+            uFlapVel: gl.getUniformLocation(progB, "uFlapVel"),
+            uTiltX: gl.getUniformLocation(progB, "uTiltX"),
+            uYawY: gl.getUniformLocation(progB, "uYawY"),
+            uFlashBoost: gl.getUniformLocation(progB, "uFlashBoost"),
+            uIridescent: gl.getUniformLocation(progB, "uIridescent"),
+          };
+          this.uP = {
+            uScene: gl.getUniformLocation(progP, "uScene"),
+            uAspect: gl.getUniformLocation(progP, "uAspect"),
+            uSmearLen: gl.getUniformLocation(progP, "uSmearLen"),
+            uRgbSplit: gl.getUniformLocation(progP, "uRgbSplit"),
+            uFlashHit: gl.getUniformLocation(progP, "uFlashHit"),
+            uTime: gl.getUniformLocation(progP, "uTime"),
+          };
+
           const gridData = buildGridMesh(28, 18);
           this.gridVertCount = gridData.length / 2;
           this.gridVao = gl.createVertexArray();
@@ -487,6 +510,10 @@
       });
 
       this.canvas.addEventListener("pointerup", () => {
+        this.dragging = false;
+      });
+
+      this.canvas.addEventListener("pointercancel", () => {
         this.dragging = false;
       });
 
@@ -624,23 +651,28 @@
         gl.enable(gl.DEPTH_TEST);
         gl.depthFunc(gl.LEQUAL);
         gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.blendFuncSeparate(
+          gl.SRC_ALPHA,
+          gl.ONE_MINUS_SRC_ALPHA,
+          gl.ONE,
+          gl.ONE_MINUS_SRC_ALPHA
+        );
 
         gl.useProgram(this.progB);
         gl.bindVertexArray(this.gridVao);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, tex);
 
-        gl.uniform1i(gl.getUniformLocation(this.progB, "uTex"), 0);
-        gl.uniform1f(gl.getUniformLocation(this.progB, "uScale"), 0.82);
-        gl.uniform1f(gl.getUniformLocation(this.progB, "uAspect"), aspect);
-        gl.uniform1f(gl.getUniformLocation(this.progB, "uRot"), -0.18);
-        gl.uniform1f(gl.getUniformLocation(this.progB, "uFlap"), flap.angle);
-        gl.uniform1f(gl.getUniformLocation(this.progB, "uFlapVel"), flap.vel);
-        gl.uniform1f(gl.getUniformLocation(this.progB, "uTiltX"), this.tiltX);
-        gl.uniform1f(gl.getUniformLocation(this.progB, "uYawY"), this.yawY);
-        gl.uniform1f(gl.getUniformLocation(this.progB, "uFlashBoost"), 0.35 + this.flashHit * 1.1);
-        gl.uniform1f(gl.getUniformLocation(this.progB, "uIridescent"), spec.iridescence || 0.0);
+        gl.uniform1i(this.uB.uTex, 0);
+        gl.uniform1f(this.uB.uScale, 0.82);
+        gl.uniform1f(this.uB.uAspect, aspect);
+        gl.uniform1f(this.uB.uRot, -0.18);
+        gl.uniform1f(this.uB.uFlap, flap.angle);
+        gl.uniform1f(this.uB.uFlapVel, flap.vel);
+        gl.uniform1f(this.uB.uTiltX, this.tiltX);
+        gl.uniform1f(this.uB.uYawY, this.yawY);
+        gl.uniform1f(this.uB.uFlashBoost, 0.35 + this.flashHit * 1.1);
+        gl.uniform1f(this.uB.uIridescent, spec.iridescence || 0.0);
 
         gl.drawArrays(gl.TRIANGLES, 0, this.gridVertCount);
         gl.disable(gl.DEPTH_TEST);
@@ -661,12 +693,12 @@
       const smearLen = (0.005 + this.smearAmt * 0.042) * (1 + this.flashHit * 2.2);
       const rgbSplit = (0.0015 + this.smearAmt * 0.011) * (1 + this.flashHit * 2.4);
 
-      gl.uniform1i(gl.getUniformLocation(this.progP, "uScene"), 0);
-      gl.uniform1f(gl.getUniformLocation(this.progP, "uAspect"), aspect);
-      gl.uniform1f(gl.getUniformLocation(this.progP, "uSmearLen"), smearLen);
-      gl.uniform1f(gl.getUniformLocation(this.progP, "uRgbSplit"), rgbSplit);
-      gl.uniform1f(gl.getUniformLocation(this.progP, "uFlashHit"), this.flashHit);
-      gl.uniform1f(gl.getUniformLocation(this.progP, "uTime"), this.elapsed);
+      gl.uniform1i(this.uP.uScene, 0);
+      gl.uniform1f(this.uP.uAspect, aspect);
+      gl.uniform1f(this.uP.uSmearLen, smearLen);
+      gl.uniform1f(this.uP.uRgbSplit, rgbSplit);
+      gl.uniform1f(this.uP.uFlashHit, this.flashHit);
+      gl.uniform1f(this.uP.uTime, this.elapsed);
 
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       gl.bindVertexArray(null);

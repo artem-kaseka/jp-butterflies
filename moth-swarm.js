@@ -1,8 +1,9 @@
 /* Butterflies - Interactive WebGL2 Nocturnal Moth Swarm ("Light Mode Is a Trap")
- * Single-draw-call instanced 3D hinged-wing mesh (8x6 grid) rendering ~115 genuine
- * nocturnal moths (Luna, Rosy Maple, Giant Leopard) with pointer shooing physics,
- * 30-degree prismatic scatter dispersion, deterministic seeded snapshot mode, and
- * graceful 2D canvas fallback.
+ * Single-draw-call instanced 3D hinged-wing mesh (8x6 grid) rendering ~116 genuine
+ * nocturnal moths (Luna, Rosy Maple, Giant Leopard) with living MOTHS wreath framing,
+ * 35mm inverse-square flash vignette + mip-blurred offset contact shadows, pointer
+ * shooing physics, 30-degree prismatic scatter dispersion, deterministic seeded
+ * snapshot mode, and graceful 2D canvas fallback.
  */
 
 (function (global) {
@@ -78,6 +79,7 @@
     uniform vec2 uResolution;
 
     out vec2 vUv;
+    out vec2 vScreenUv;
     out float vFlashDot;
     out float vWingDist;
     out float vOpacity;
@@ -86,12 +88,17 @@
     flat out int vTexIdx;
 
     void main() {
-      vUv = vec2(aGrid.x * 0.5 + 0.5, 1.0 - (aGrid.y * 0.5 + 0.5));
+      // Expand UV slightly (1.12x) with matching quad skirt so offset mip-blurred
+      // contact shadows cast cleanly past wing edges without clipping or shrinking wings.
+      vec2 rawUv = vec2(aGrid.x * 0.5 + 0.5, 1.0 - (aGrid.y * 0.5 + 0.5));
+      vUv = (rawUv - 0.5) * 1.12 + 0.5;
 
-      float ax = abs(aGrid.x);
-      float side = sign(aGrid.x);
-      float wing = clamp((ax - 0.055) / 0.945, 0.0, 1.0);
-      float hindLag = mix(1.0, 0.84, smoothstep(0.15, -0.85, aGrid.y));
+      vec2 g = aGrid * 1.12;
+      float ax = abs(g.x);
+      float side = sign(g.x);
+      float wingRaw = max((ax - 0.055) / 0.945, 0.0);
+      float wing = clamp(wingRaw, 0.0, 1.0);
+      float hindLag = mix(1.0, 0.84, smoothstep(0.15, -0.85, g.y));
 
       float theta = aInstWing.x * hindLag * (0.86 + 0.14 * wing) + aInstWing.y * 0.14 * wing * wing;
       theta = clamp(theta, -0.22, 1.18);
@@ -99,9 +106,9 @@
       float c = cos(theta);
       float s = sin(theta);
 
-      float bx = side * (0.055 + 0.945 * wing * c);
-      float bz = 0.945 * wing * s;
-      float by = aGrid.y - 0.04 * wing * s;
+      float bx = side * (0.055 + 0.945 * wingRaw * c);
+      float bz = 0.945 * wingRaw * s;
+      float by = g.y - 0.04 * wing * s;
 
       // Per-moth 3D banking yaw around Y
       float cy = cos(aInstWing.w);
@@ -130,6 +137,7 @@
       vec2 offsetNdc = (rotP * aInstPos.z) / max(uResolution * 0.5, vec2(1.0));
 
       gl_Position = vec4(centerNdc + offsetNdc, 0.0, 1.0);
+      vScreenUv = gl_Position.xy * 0.5 + 0.5;
 
       vFlashDot = clamp(c, 0.30, 1.0);
       vWingDist = wing;
@@ -144,6 +152,7 @@
     precision highp float;
 
     in vec2 vUv;
+    in vec2 vScreenUv;
     in float vFlashDot;
     in float vWingDist;
     in float vOpacity;
@@ -154,6 +163,7 @@
     uniform sampler2D uTex0;
     uniform sampler2D uTex1;
     uniform sampler2D uTex2;
+    uniform vec2 uSwitchUv;
     uniform float uFlashBoost;
 
     out vec4 fragColor;
@@ -169,51 +179,77 @@
       return texture(uTex2, uv);
     }
 
+    vec4 sampleMothLod(int idx, vec2 uv, float lod) {
+      if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+        return vec4(0.0);
+      }
+      if (idx == 0) return textureLod(uTex0, uv, lod);
+      if (idx == 1) return textureLod(uTex1, uv, lod);
+      return textureLod(uTex2, uv, lod);
+    }
+
     void main() {
       if (vOpacity < 0.01) discard;
 
-      vec3 col;
-      float texAlpha;
+      // Single-draw-call mip-blurred offset contact shadow cast onto moths underneath
+      float shRaw = sampleMothLod(vTexIdx, vUv - vec2(0.030, 0.048), 3.0).a;
+
+      vec3 col = vec3(0.0);
+      float texAlpha = 0.0;
 
       if (vScatter > 0.02) {
-        vec2 disp = DIAG_UV * (vScatter * 0.024 * (0.45 + 0.55 * vWingDist));
+        vec2 disp = DIAG_UV * (vScatter * 0.022 * (0.45 + 0.55 * vWingDist));
         vec4 tR = sampleMoth(vTexIdx, vUv + disp);
         vec4 tG = sampleMoth(vTexIdx, vUv);
         vec4 tB = sampleMoth(vTexIdx, vUv - disp);
         texAlpha = max(tG.a, max(tR.a, tB.a) * 0.72);
-        if (texAlpha < 0.02) discard;
-        col = vec3(tR.r, tG.g, tB.b);
-        // Subtle iridescent dispersion fringe along scattering wing edges
-        float edgeDiff = abs(tR.a - tB.a);
-        col += vec3(0.14, 0.76, 1.0) * edgeDiff * vScatter * 0.28;
+        if (texAlpha > 0.01) {
+          col = vec3(tR.r, tG.g, tB.b);
+          float edgeDiff = abs(tR.a - tB.a);
+          col += vec3(0.14, 0.76, 1.0) * edgeDiff * vScatter * 0.26;
+        }
       } else {
         vec4 tex = sampleMoth(vTexIdx, vUv);
         texAlpha = tex.a;
-        if (texAlpha < 0.02) discard;
         col = tex.rgb;
       }
 
-      // Direct-flash nocturnal specimen shading matching atlas3d.js
-      float specAngle = pow(clamp(vFlashDot, 0.0, 1.0), 1.35);
-      float flashMod = mix(0.74, 1.12, specAngle) * (1.0 + uFlashBoost * 0.18 * vWingDist);
-      col = pow(max(col, 0.0), vec3(1.16)) * 1.04 * flashMod * vExposure;
+      float mothA = clamp(texAlpha * vOpacity, 0.0, 1.0);
+      float shadowA = clamp(shRaw * 0.52 * vOpacity, 0.0, 1.0) * (1.0 - mothA);
+      float outAlpha = clamp(mothA + shadowA, 0.0, 1.0);
+      if (outAlpha < 0.01) discard;
 
-      // Crisp saturation lift & nocturnal highlight knee
-      float luma = dot(col, vec3(0.299, 0.587, 0.114));
-      col = mix(vec3(luma), col, 1.18);
+      if (mothA > 0.005) {
+        // 35mm inverse-square radial flash vignette + top-right switch lure light
+        vec2 dCenter = (vScreenUv - vec2(0.5, 0.5)) * vec2(1.0, 0.78);
+        float centerFlash = 1.0 / (1.0 + dot(dCenter, dCenter) * 1.55);
+        vec2 dLure = vScreenUv - uSwitchUv;
+        float lureFlash = 0.46 / (1.0 + dot(dLure, dLure) * 13.0);
+        float flashVignette = clamp(centerFlash * 0.90 + lureFlash + 0.14, 0.26, 1.24);
 
-      // Subtle cool rim glint when startled/scattering
-      col += vec3(0.18, 0.65, 0.95) * (vScatter * 0.14 * vWingDist * specAngle);
+        // Direct-flash nocturnal specimen shading matching atlas3d.js
+        float specAngle = pow(clamp(vFlashDot, 0.0, 1.0), 1.35);
+        float flashMod = mix(0.72, 1.12, specAngle) * (1.0 + uFlashBoost * 0.16 * vWingDist);
+        col = pow(max(col, 0.0), vec3(1.18)) * 1.04 * flashMod * vExposure * flashVignette;
 
-      float mx = max(col.r, max(col.g, col.b));
-      if (mx > 0.90) {
-        float mapped = 0.90 + (mx - 0.90) / (1.0 + (mx - 0.90) * 3.2);
-        col *= mapped / mx;
+        // Crisp saturation lift & nocturnal highlight knee
+        float luma = dot(col, vec3(0.299, 0.587, 0.114));
+        col = mix(vec3(luma), col, 1.16);
+
+        // Subtle cool rim glint when startled/scattering
+        col += vec3(0.16, 0.62, 0.94) * (vScatter * 0.12 * vWingDist * specAngle);
+
+        float mx = max(col.r, max(col.g, col.b));
+        if (mx > 0.90) {
+          float mapped = 0.90 + (mx - 0.90) / (1.0 + (mx - 0.90) * 3.2);
+          col *= mapped / mx;
+        }
       }
 
-      float outAlpha = clamp(texAlpha * vOpacity, 0.0, 1.0);
-      // Premultiplied alpha output for crisp compositing over DOM
-      fragColor = vec4(clamp(col, 0.0, 1.0) * outAlpha, outAlpha);
+      // Premultiplied alpha: moth composited over its own soft dark nocturnal shadow
+      vec3 shadowTint = vec3(0.012, 0.015, 0.024);
+      vec3 premulRgb = clamp(col, 0.0, 1.0) * mothA + shadowTint * shadowA;
+      fragColor = vec4(premulRgb, outAlpha);
     }
   `;
 
@@ -288,6 +324,7 @@
       this.flashBoost = 0;
 
       this.switchRect = null;
+      this.titleRect = null;
       this.pointer = {
         active: false,
         x: -9999,
@@ -341,6 +378,7 @@
           this.uTex0 = gl.getUniformLocation(prog, "uTex0");
           this.uTex1 = gl.getUniformLocation(prog, "uTex1");
           this.uTex2 = gl.getUniformLocation(prog, "uTex2");
+          this.uSwitchUv = gl.getUniformLocation(prog, "uSwitchUv");
           this.uFlashBoost = gl.getUniformLocation(prog, "uFlashBoost");
 
           // 8x6 subdivided hinged-wing grid mesh
@@ -482,12 +520,12 @@
       this.canvas.height = Math.max(1, Math.round(h * this.dpr));
 
       if (this.state === "snapshot") {
-        this._updateSwitchTargets();
+        this._updateDynamicTargets();
         this._renderFrame();
       } else if (this.state === "idle") {
         this._clearCanvas();
       } else {
-        this._updateSwitchTargets();
+        this._updateDynamicTargets();
       }
     }
 
@@ -513,16 +551,100 @@
       };
     }
 
-    _updateSwitchTargets() {
+    _getTitleBox() {
+      const w = this.width;
+      const h = this.height;
+      if (this.titleRect) {
+        const r = this.titleRect;
+        const left = typeof r.left === "number" ? r.left : typeof r.x === "number" ? r.x : w * 0.22;
+        const top = typeof r.top === "number" ? r.top : typeof r.y === "number" ? r.y : h * 0.38;
+        const width = typeof r.width === "number" ? r.width : typeof r.right === "number" ? r.right - left : 0;
+        const height = typeof r.height === "number" ? r.height : typeof r.bottom === "number" ? r.bottom - top : 0;
+        if (width > 12 && height > 12) {
+          return {
+            cx: left + width * 0.5,
+            cy: top + height * 0.5,
+            halfW: width * 0.5,
+            halfH: height * 0.5,
+          };
+        }
+      }
+      // Default centered 0.56 * width x 0.20 * height box around (0.5 * w, 0.48 * h)
+      return {
+        cx: w * 0.5,
+        cy: h * 0.48,
+        halfW: w * 0.28,
+        halfH: h * 0.10,
+      };
+    }
+
+    // Push a moth perch cleanly outside the MOTHS wordmark box padded by ~0.58 * radiusPx
+    // so the swarm frames MOTHS like a dramatic living nocturnal wreath across ALL layers.
+    _enforceTitleWreath(x, y, radiusPx, titleBox, isStraggler, rand) {
+      const w = this.width;
+      const h = this.height;
+      const padFactor = isStraggler ? 0.38 : 0.58;
+      const padX = titleBox.halfW + radiusPx * padFactor;
+      const padY = titleBox.halfH + radiusPx * padFactor;
+
+      const dx = x - titleBox.cx;
+      const dy = y - titleBox.cy;
+      if (Math.abs(dx) >= padX || Math.abs(dy) >= padY) {
+        return { x, y };
+      }
+
+      if (isStraggler) {
+        // Deliberate subtle corner straggler (<= 12-15% overlap max at outer letter corners)
+        const sx = dx >= 0 ? 1 : -1;
+        const sy = dy >= 0 ? 1 : -1;
+        const cornerX = titleBox.cx + sx * (titleBox.halfW + radiusPx * 0.36);
+        const cornerY = titleBox.cy + sy * (titleBox.halfH + radiusPx * 0.34);
+        return {
+          x: clamp(cornerX, 12, w - 12),
+          y: clamp(cornerY, 12, h - 12),
+        };
+      }
+
+      const rx = Math.abs(dx) / Math.max(1, padX);
+      const ry = Math.abs(dy) / Math.max(1, padY);
+      const jitter = (0.06 + (rand ? rand() * 0.40 : 0.20)) * radiusPx;
+
+      // On narrow portrait viewports where horizontal flanks are tighter than padX,
+      // push vertically above/below the wordmark so clamping never forces moths back over MOTHS.
+      const tightHorizontal = titleBox.cx - padX < 20 && titleBox.cx + padX > w - 20;
+
+      if (!tightHorizontal && rx > ry) {
+        const sx = dx >= 0 ? 1 : -1;
+        const candX = titleBox.cx + sx * (padX + jitter);
+        if (candX >= 10 && candX <= w - 10) {
+          return { x: candX, y: clamp(y, 12, h - 12) };
+        }
+      }
+
+      const sy = Math.abs(dy) < 4 ? (rand && rand() < 0.5 ? -1 : 1) : dy >= 0 ? 1 : -1;
+      let outY = titleBox.cy + sy * (padY + jitter);
+      if (outY < 10) outY = titleBox.cy + (padY + jitter);
+      if (outY > h - 10) outY = titleBox.cy - (padY + jitter);
+      return {
+        x: clamp(x, 12, w - 12),
+        y: clamp(outY, 10, h - 10),
+      };
+    }
+
+    _updateDynamicTargets() {
       const sw = this._getSwitchCenter();
+      const titleBox = this._getTitleBox();
       for (let i = 0; i < this.moths.length; i++) {
         const m = this.moths[i];
         if (m.isSwitchCluster) {
           m.perchX = clamp(sw.cx + m.switchOffX, -20, this.width + 20);
           m.perchY = clamp(sw.cy + m.switchOffY, -16, this.height + 20);
         } else {
-          m.perchX = m.normX * this.width;
-          m.perchY = m.normY * this.height;
+          const rawX = m.normX * this.width;
+          const rawY = m.normY * this.height;
+          const framed = this._enforceTitleWreath(rawX, rawY, m.radiusPx, titleBox, m.isTitleStraggler, null);
+          m.perchX = framed.x;
+          m.perchY = framed.y;
         }
       }
     }
@@ -538,7 +660,32 @@
           height: rect.height,
         };
       }
-      this._updateSwitchTargets();
+      this._updateDynamicTargets();
+    }
+
+    setTitleRect(titleRect) {
+      if (titleRect && typeof titleRect === "object") {
+        this.titleRect = {
+          left: titleRect.left,
+          top: titleRect.top,
+          right: titleRect.right,
+          bottom: titleRect.bottom,
+          width: titleRect.width,
+          height: titleRect.height,
+        };
+      } else if (titleRect === null) {
+        this.titleRect = null;
+      }
+      if (this.moths.length > 0) {
+        this._updateDynamicTargets();
+        if (this.state === "snapshot") {
+          for (let i = 0; i < this.moths.length; i++) {
+            this.moths[i].x = this.moths[i].perchX;
+            this.moths[i].y = this.moths[i].perchY;
+          }
+          this._renderFrame();
+        }
+      }
     }
 
     setReducedMotion(bool) {
@@ -568,17 +715,20 @@
       const isCompact = w <= 768;
       const baseUnit = clamp(Math.min(w, h) * (isCompact ? 0.145 : 0.118), 58, 126);
       const sw = this._getSwitchCenter();
+      const titleBox = this._getTitleBox();
 
-      // ~26% cluster greedily around the top-right Light mode switch
+      // ~26% cluster around the top-right Light mode switch (drawn to the light!)
       const switchCount = Math.max(12, Math.round(count * 0.26));
       const fieldCount = count - switchCount;
 
-      // Stratified organic grid for full-viewport blanketing (zero awkward bald spots)
+      // Stratified organic grid for full-viewport wreath blanketing
       const aspect = w / Math.max(1, h);
       const cols = Math.max(4, Math.round(Math.sqrt(fieldCount * aspect)));
       const rows = Math.max(4, Math.ceil(fieldCount / cols));
 
       const rawMoths = [];
+      let stragglerCount = 0;
+      const maxStragglers = isCompact ? 2 : 3;
 
       for (let i = 0; i < count; i++) {
         const isSwitchCluster = i >= fieldCount;
@@ -593,7 +743,7 @@
         }
         const spec = MOTH_SPECIES[texIdx];
 
-        // Depth layer: 0 = dark back blanket, 1 = mid flutter, 2 = bright flash foreground
+        // Depth layer: 0 = dark nocturnal shadow bed, 1 = mid flutter, 2 = bright flash foreground
         const layerRoll = rand();
         let layer = 1;
         if (isSwitchCluster) {
@@ -606,20 +756,42 @@
           layer = 2;
         }
 
+        // Scale & 35mm flash exposure per depth layer
+        const layerScale = layer === 0 ? 1.32 : layer === 1 ? 0.98 : 1.04;
+        const sizeJitter = 0.78 + rand() * 0.46;
+        let radiusPx = baseUnit * spec.scaleBias * layerScale * sizeJitter;
+
+        // Deep back-layer shadow bed (0.16..0.32) eliminates flat sticker-collage look
+        const exposure =
+          layer === 0
+            ? 0.16 + rand() * 0.16
+            : layer === 1
+            ? 0.54 + rand() * 0.24
+            : 0.84 + rand() * 0.24;
+
         let normX = 0.5;
         let normY = 0.5;
         let switchOffX = 0;
         let switchOffY = 0;
         let perchX = 0;
         let perchY = 0;
+        let isTitleStraggler = false;
 
         if (isSwitchCluster) {
           const ci = i - fieldCount;
           const golden = ci * 2.399963229728653;
           const frac = (ci + 0.5) / switchCount;
-          const rSpread = Math.sqrt(frac) * (isCompact ? 96 : 155);
-          switchOffX = Math.cos(golden) * rSpread * 1.18 + (rand() - 0.5) * 28;
-          switchOffY = Math.sin(golden) * rSpread * 0.72 + (rand() - 0.5) * 22;
+          // Keep switchCluster moths slightly outside r < 24px of (sw.cx, sw.cy)
+          // so Dark mode peeks cleanly once nudged on mobile
+          const rSpread = 26 + Math.sqrt(frac) * (isCompact ? 92 : 148);
+          switchOffX = Math.cos(golden) * rSpread * 1.15 + (rand() - 0.5) * 18;
+          switchOffY = Math.sin(golden) * rSpread * 0.78 + (rand() - 0.5) * 14;
+          const offDist = Math.hypot(switchOffX, switchOffY);
+          if (offDist < 26) {
+            const ang = offDist > 0.1 ? Math.atan2(switchOffY, switchOffX) : golden;
+            switchOffX = Math.cos(ang) * 27;
+            switchOffY = Math.sin(ang) * 27;
+          }
           perchX = clamp(sw.cx + switchOffX, 8, w + 12);
           perchY = clamp(sw.cy + switchOffY, 6, h - 12);
           normX = perchX / w;
@@ -627,45 +799,39 @@
         } else {
           const col = i % cols;
           const row = Math.floor(i / cols) % rows;
-          normX = clamp((col + 0.14 + rand() * 0.72) / cols, 0.015, 0.985);
-          normY = clamp((row + 0.14 + rand() * 0.72) / rows, 0.015, 0.985);
+          const rawX = clamp((col + 0.14 + rand() * 0.72) / cols, 0.015, 0.985) * w;
+          const rawY = clamp((row + 0.14 + rand() * 0.72) / rows, 0.015, 0.985) * h;
 
-          // In deterministic static snapshot mode, keep central MOTHS wordmark gracefully readable
-          // while maintaining a lush full-frame moth blanket around it and over the edges/switch.
-          if (forSnapshot) {
-            const dxC = (normX - 0.5) / 0.24;
-            const dyC = (normY - 0.5) / 0.14;
-            const dC = Math.hypot(dxC, dyC);
-            if (dC < 1.0 && layer === 2) {
-              const ang = Math.atan2(dyC || 0.1, dxC || 0.1);
-              normX = clamp(0.5 + Math.cos(ang) * 0.28 + (rand() - 0.5) * 0.06, 0.03, 0.97);
-              normY = clamp(0.5 + Math.sin(ang) * 0.19 + (rand() - 0.5) * 0.05, 0.03, 0.97);
-            }
+          // Allow only 2-3 deliberate small outer-edge stragglers grazing MOTHS corners (<= 12-15% overlap)
+          const dxT = Math.abs(rawX - titleBox.cx);
+          const dyT = Math.abs(rawY - titleBox.cy);
+          const nearCorner =
+            dxT > titleBox.halfW * 0.65 &&
+            dxT < titleBox.halfW + radiusPx * 0.5 &&
+            dyT > titleBox.halfH * 0.45 &&
+            dyT < titleBox.halfH + radiusPx * 0.5;
+
+          if (nearCorner && stragglerCount < maxStragglers && layer >= 1) {
+            isTitleStraggler = true;
+            stragglerCount++;
+            radiusPx = Math.min(radiusPx, baseUnit * 0.78);
           }
 
-          perchX = normX * w;
-          perchY = normY * h;
+          // Enforce MOTHS wordmark wreath exclusion across ALL 3 layers in BOTH live and snapshot modes
+          const framed = this._enforceTitleWreath(rawX, rawY, radiusPx, titleBox, isTitleStraggler, rand);
+          perchX = framed.x;
+          perchY = framed.y;
+          normX = perchX / w;
+          normY = perchY / h;
         }
 
-        // Scale & exposure per depth layer (back layer larger & darker to rapidly blanket white page dark)
-        const layerScale = layer === 0 ? 1.34 : layer === 1 ? 1.0 : 1.06;
-        const sizeJitter = 0.78 + rand() * 0.48;
-        const radiusPx = baseUnit * spec.scaleBias * layerScale * sizeJitter;
-
-        const exposure =
-          layer === 0
-            ? 0.44 + rand() * 0.24
-            : layer === 1
-            ? 0.70 + rand() * 0.24
-            : 0.88 + rand() * 0.22;
-
-        // Spawn outside nearest of the 4 viewport edges (with organic variety so all 4 edges surge)
+        // Spawn outside nearest of the 4 viewport edges so swarm surges in from all sides
         const distLeft = perchX;
         const distRight = w - perchX;
         const distTop = perchY;
         const distBottom = h - perchY;
         let edge = 0; // 0: top, 1: right, 2: bottom, 3: left
-        if (rand() < 0.72) {
+        if (rand() < 0.74) {
           const minD = Math.min(distLeft, distRight, distTop, distBottom);
           if (minD === distTop) edge = 0;
           else if (minD === distRight) edge = 1;
@@ -700,8 +866,8 @@
           ? Math.atan2(-(sw.cx - perchX), -(sw.cy - perchY)) + (rand() - 0.5) * 0.9
           : (rand() - 0.5) * Math.PI * 2;
 
-        // Staggered rapid surge: 0.0 -> 0.42s delay so swarm floods in over ~1.1s
-        const delay = isSwitchCluster ? rand() * 0.32 : rand() * 0.42;
+        // Staggered rapid surge: 0.0 -> 0.40s delay so swarm floods in over ~1.05s
+        const delay = isSwitchCluster ? rand() * 0.30 : rand() * 0.40;
         const flapFreq = (5.4 + rand() * 3.8) * spec.flapBias;
         const flapPhase = rand() * Math.PI * 2;
 
@@ -709,6 +875,7 @@
           texIdx,
           layer,
           isSwitchCluster,
+          isTitleStraggler,
           normX,
           normY,
           switchOffX,
@@ -717,8 +884,8 @@
           perchY,
           x: forSnapshot || this.reducedMotion ? perchX : startX,
           y: forSnapshot || this.reducedMotion ? perchY : startY,
-          vx: forSnapshot || this.reducedMotion ? 0 : (dxIn / lenIn) * (520 + rand() * 420),
-          vy: forSnapshot || this.reducedMotion ? 0 : (dyIn / lenIn) * (520 + rand() * 420),
+          vx: forSnapshot || this.reducedMotion ? 0 : (dxIn / lenIn) * (540 + rand() * 420),
+          vy: forSnapshot || this.reducedMotion ? 0 : (dyIn / lenIn) * (540 + rand() * 420),
           radiusPx,
           rot: forSnapshot || this.reducedMotion ? perchRot : initRot,
           perchRot,
@@ -731,9 +898,9 @@
           exposure,
           opacity: forSnapshot ? 1.0 : this.reducedMotion ? 0.0 : 1.0,
           delay,
-          arriveStiffness: 6.2 + rand() * 3.8,
-          orbitAmpX: 6 + rand() * 14,
-          orbitAmpY: 5 + rand() * 11,
+          arriveStiffness: 6.4 + rand() * 3.8,
+          orbitAmpX: 5 + rand() * 11,
+          orbitAmpY: 4 + rand() * 9,
           orbitFreq: 1.1 + rand() * 1.4,
           orbitPhase: rand() * Math.PI * 2,
           swirlSign: rand() < 0.5 ? -1 : 1,
@@ -746,7 +913,7 @@
         });
       }
 
-      // Sort back-to-front by layer (with switch cluster on top of back blanket)
+      // Sort back-to-front by layer so contact shadows fall onto deeper layers cleanly
       rawMoths.sort((a, b) => {
         if (a.layer !== b.layer) return a.layer - b.layer;
         return (a.isSwitchCluster ? 1 : 0) - (b.isSwitchCluster ? 1 : 0);
@@ -755,8 +922,9 @@
       this.moths = rawMoths;
     }
 
-    activate(switchRect) {
+    activate(switchRect, titleRect) {
       if (switchRect) this.setSwitchRect(switchRect);
+      if (titleRect !== undefined) this.setTitleRect(titleRect);
       this.preload();
       this.activationCounter++;
       this.activeElapsed = 0;
@@ -771,11 +939,20 @@
     setPointer(nx, ny, clientX, clientY, vx, vy) {
       let px;
       let py;
-      if (typeof clientX === "number" && Number.isFinite(clientX) && typeof clientY === "number" && Number.isFinite(clientY)) {
+      if (
+        typeof clientX === "number" &&
+        Number.isFinite(clientX) &&
+        typeof clientY === "number" &&
+        Number.isFinite(clientY)
+      ) {
         px = clientX;
         py = clientY;
-      } else if (typeof nx === "number" && Number.isFinite(nx) && typeof ny === "number" && Number.isFinite(ny)) {
-        // Accept [0..1] normalized coordinates cleanly
+      } else if (
+        typeof nx === "number" &&
+        Number.isFinite(nx) &&
+        typeof ny === "number" &&
+        Number.isFinite(ny)
+      ) {
         px = nx * this.width;
         py = ny * this.height;
       } else {
@@ -790,7 +967,12 @@
 
       let pvx = (px - prevX) / dtPtr;
       let pvy = (py - prevY) / dtPtr;
-      if (typeof vx === "number" && Number.isFinite(vx) && typeof vy === "number" && Number.isFinite(vy)) {
+      if (
+        typeof vx === "number" &&
+        Number.isFinite(vx) &&
+        typeof vy === "number" &&
+        Number.isFinite(vy)
+      ) {
         // Support both normalized screens/sec (|v| < 25) and CSS px/sec transparently
         const mag = Math.hypot(vx, vy);
         if (mag > 0.0001 && mag < 25) {
@@ -854,8 +1036,9 @@
       this._startLoop();
     }
 
-    setStaticSnapshot(active, switchRect) {
+    setStaticSnapshot(active, switchRect, titleRect) {
       if (switchRect) this.setSwitchRect(switchRect);
+      if (titleRect !== undefined) this.setTitleRect(titleRect);
       if (!active) {
         this._stopLoop();
         this.state = "idle";
@@ -963,7 +1146,6 @@
 
         for (let i = 0; i < this.moths.length; i++) {
           const m = this.moths[i];
-          // Slight acceleration outward as moths burst off-screen
           const accel = 1 + dt * 1.8;
           m.vx *= accel;
           m.vy *= accel;
@@ -994,7 +1176,7 @@
       // Entering or Swarming state
       this.activeElapsed += dt;
 
-      // Decay pointer velocity smoothly between move events while keeping the hover clearing active
+      // Decay pointer velocity smoothly between move events while keeping hover clearing active
       const ptrDecay = Math.exp(-dt * 12);
       this.pointer.vx *= ptrDecay;
       this.pointer.vy *= ptrDecay;
@@ -1032,7 +1214,7 @@
 
         // Spring pull back toward perch (reduced temporarily right after being shooed)
         m.shooCooldown = Math.max(0, m.shooCooldown - dt);
-        const returnFactor = m.shooCooldown > 0 ? 0.14 : m.arrived ? 0.58 : 1.38;
+        const returnFactor = m.shooCooldown > 0 ? 0.14 : m.arrived ? 0.62 : 1.42;
         const kSpring = m.arriveStiffness * returnFactor;
         m.vx += toTx * kSpring * dt;
         m.vy += toTy * kSpring * dt;
@@ -1052,7 +1234,6 @@
             const rx = distP > 1 ? dxP * invD : Math.cos(m.orbitPhase);
             const ry = distP > 1 ? dyP * invD : Math.sin(m.orbitPhase);
 
-            // Tangential direction biased slightly by cursor velocity + per-moth swirl sign
             const tx = -ry * m.swirlSign;
             const ty = rx * m.swirlSign;
 
@@ -1060,7 +1241,6 @@
             m.vx += (rx * 0.86 + tx * 0.44) * pushMag * dt + this.pointer.vx * 0.22 * falloff * dt;
             m.vy += (ry * 0.86 + ty * 0.44) * pushMag * dt + this.pointer.vy * 0.22 * falloff * dt;
 
-            // Keep clearing crisp right under cursor
             if (distP < shooRadius * 0.62) {
               const hardPush = (shooRadius * 0.62 - distP) * 9.0 * dt;
               m.x += rx * hardPush;
@@ -1092,7 +1272,7 @@
         m.x += m.vx * dt;
         m.y += m.vy * dt;
 
-        // Soft containment inside viewport once arrived (unless actively panicked near edges)
+        // Soft containment inside viewport once arrived
         if (m.arrived && m.panic < 0.25) {
           const pad = m.radiusPx * 0.55;
           if (m.x < -pad) m.vx += 420 * dt;
@@ -1110,13 +1290,12 @@
           m.rot += angleDiff(m.perchRot + idleWobble, m.rot) * Math.min(1, dt * 3.5);
         }
 
-        // Natural nocturnal wingbeats (2.2x faster when shooed/panicked or surging!)
+        // Natural nocturnal wingbeats (2.2x faster when shooed/panicked or surging)
         const surgeBoost = m.arrived ? 0 : 0.65;
         const speedBoost = clamp(spd / 900, 0, 0.5);
         const flapRate = m.flapFreq * (1 + m.panic * 1.2 + surgeBoost + speedBoost * 0.35);
         m.flapPhase += dt * flapRate * Math.PI * 2;
 
-        // Natural non-sinusoidal wingbeat envelope (fast downstroke, softer recovery)
         const sVal = Math.sin(m.flapPhase);
         const cVal = Math.cos(m.flapPhase);
         const amp = m.arrived ? 0.58 + m.panic * 0.42 : 0.94;
@@ -1218,7 +1397,9 @@
       gl.bindBuffer(gl.ARRAY_BUFFER, this.instBuf);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, data.subarray(0, count * 12));
 
+      const sw = this._getSwitchCenter();
       gl.uniform2f(this.uResolution, this.width, this.height);
+      gl.uniform2f(this.uSwitchUv, sw.cx / Math.max(1, this.width), 1.0 - sw.cy / Math.max(1, this.height));
       gl.uniform1f(this.uFlashBoost, this.flashBoost);
 
       gl.activeTexture(gl.TEXTURE0);
@@ -1250,9 +1431,8 @@
         if (!img || m.opacity < 0.02) continue;
 
         ctx.save();
-        ctx.globalAlpha = clamp(m.opacity, 0, 1);
+        ctx.globalAlpha = clamp(m.opacity * (0.4 + 0.6 * m.exposure), 0, 1);
         ctx.translate(m.x, m.y);
-        // Convert NDC-up rotation to DOM-down canvas rotation
         ctx.rotate(-m.rot);
         const flapScaleX = 0.36 + 0.64 * Math.cos(m.flapAngle);
         ctx.scale(flapScaleX, 1);
