@@ -1,4 +1,4 @@
-/* JP Butterflies - Scroll-Driven 5-Scene 2.5D Multi-Plane Parallax Engine
+/* Butterflies - Scroll-Driven 6-Scene 2.5D Multi-Plane Parallax & Full-Screen Video Engine
  * Pure reversible function of scroll progress p in [0, 1].
  * Deterministic QA hooks: ?p=<0..1>, ?screenshot=1, ?reducedMotion=1
  */
@@ -87,16 +87,19 @@
     );
   }
 
-  // 5-Scene timeline windows and 4 strictly one-way transitions.
+  // 6-Scene timeline windows and 5 strictly one-way transitions.
   // Guaranteed <= 6 active 4K textures at every scroll p.
   const TRANSITIONS = [
-    { start: 0.15, end: 0.21 }, // T1: Scene 1 -> Scene 2
-    { start: 0.37, end: 0.43 }, // T2: Scene 2 -> Scene 3
-    { start: 0.59, end: 0.65 }, // T3: Scene 3 -> Scene 4
-    { start: 0.80, end: 0.86 }, // T4: Scene 4 -> Scene 5
+    { start: 0.12, end: 0.17 }, // T1: Scene 1 -> Scene 2
+    { start: 0.29, end: 0.34 }, // T2: Scene 2 -> Scene 3
+    { start: 0.46, end: 0.51 }, // T3: Scene 3 -> Scene 4
+    { start: 0.63, end: 0.68 }, // T4: Scene 4 -> Scene 5
+    { start: 0.81, end: 0.87 }, // T5: Scene 5 -> Scene 6 (Full-Screen Video Finale)
   ];
 
-  // Spatial choreography per scene (synchronized with landing/manifest.json).
+  const VIDEO_TRANS = TRANSITIONS[4];
+
+  // Spatial choreography per photographic parallax scene (Scenes 1-5, synchronized with manifest.json).
   const SCENES = [
     {
       index: 1,
@@ -135,7 +138,7 @@
       activeEnd: TRANSITIONS[1].end,
       inTrans: TRANSITIONS[0],
       outTrans: TRANSITIONS[1],
-      copyWindow: { in0: 0.195, in1: 0.23, out0: 0.345, out1: 0.375 },
+      copyWindow: { in0: 0.158, in1: 0.188, out0: 0.268, out1: 0.294 },
       sceneMotion: { s0: 1.05, s1: 1.13, x0: 1.2, x1: -1.8, y0: 0.8, y1: -1.0 },
       midMotion: {
         s0: 1.02,
@@ -167,7 +170,7 @@
       activeEnd: TRANSITIONS[2].end,
       inTrans: TRANSITIONS[1],
       outTrans: TRANSITIONS[2],
-      copyWindow: { in0: 0.415, in1: 0.45, out0: 0.565, out1: 0.595 },
+      copyWindow: { in0: 0.328, in1: 0.358, out0: 0.438, out1: 0.464 },
       sceneMotion: { s0: 1.09, s1: 1.15, x0: -0.6, x1: 1.4, y0: 4.0, y1: 2.2 },
       midMotion: {
         s0: 1.02,
@@ -199,7 +202,7 @@
       activeEnd: TRANSITIONS[3].end,
       inTrans: TRANSITIONS[2],
       outTrans: TRANSITIONS[3],
-      copyWindow: { in0: 0.635, in1: 0.67, out0: 0.775, out1: 0.805 },
+      copyWindow: { in0: 0.498, in1: 0.528, out0: 0.608, out1: 0.634 },
       sceneMotion: { s0: 1.04, s1: 1.14, x0: 1.4, x1: -1.4, y0: 1.2, y1: -1.2 },
       midMotion: {
         s0: 1.02,
@@ -228,32 +231,32 @@
     {
       index: 5,
       activeStart: TRANSITIONS[3].start,
-      activeEnd: 1.01,
+      activeEnd: TRANSITIONS[4].end,
       inTrans: TRANSITIONS[3],
-      outTrans: null,
-      copyWindow: { in0: 0.845, in1: 0.885, out0: 1.05, out1: 1.1 },
-      sceneMotion: { s0: 1.06, s1: 1.12, x0: 0, x1: 0, y0: 1.4, y1: -0.8 },
+      outTrans: TRANSITIONS[4],
+      copyWindow: { in0: 0.668, in1: 0.70, out0: 0.788, out1: 0.815 },
+      sceneMotion: { s0: 1.06, s1: 1.13, x0: 0, x1: 0, y0: 1.4, y1: -1.0 },
       midMotion: {
         s0: 1.04,
-        s1: 1.11,
+        s1: 1.13,
         x0: 0,
         x1: 0,
         y0: 2.2,
-        y1: 0.3,
+        y1: 5.5,
         ptrX: 0,
         ptrY: 8,
         edges: { left: true, right: true, bottom: true },
       },
       nearMotion: {
         s0: 1.04,
-        s1: 1.15,
+        s1: 1.20,
         x0: 0,
         x1: 0,
         y0: 3.4,
-        y1: 0.5,
+        y1: 8.5,
         ptrX: 0,
         ptrY: 14,
-        blurOut: 0,
+        blurOut: 5.5,
         edges: { left: true, right: true, bottom: true },
       },
     },
@@ -269,6 +272,13 @@
   const coverTitleLayer = document.getElementById("cover-title-layer");
   const spacerEl = document.getElementById("scroll-spacer");
   const atmosphereCanvas = document.getElementById("atmosphere-canvas");
+
+  // Scene 6 Full-Screen Video Finale
+  const scene6El = document.getElementById("scene-6");
+  const finaleVideoEl = document.getElementById("finale-fullscreen-video");
+  const videoControlsEl = document.getElementById("video-controls");
+  const videoPlayBtn = document.getElementById("video-play-btn");
+  const videoSoundBtn = document.getElementById("video-sound-btn");
 
   const filmDialog = document.getElementById("film-dialog");
   const filmVideo = document.getElementById("film-video");
@@ -335,6 +345,8 @@
   let lastTs = performance.now();
   let startTs = lastTs;
   let headerVisible = false;
+  let videoControlsVisible = false;
+  let userPausedFinaleVideo = false;
 
   function maxScrollY() {
     const total = spacerEl ? spacerEl.offsetHeight : document.documentElement.scrollHeight;
@@ -382,6 +394,34 @@
     }
   }
 
+  function setVideoControlsState(visible) {
+    if (!videoControlsEl || visible === videoControlsVisible) return;
+    videoControlsVisible = visible;
+    if (visible) {
+      videoControlsEl.classList.add("is-visible");
+      videoControlsEl.removeAttribute("inert");
+      videoControlsEl.setAttribute("aria-hidden", "false");
+    } else {
+      videoControlsEl.classList.remove("is-visible");
+      videoControlsEl.setAttribute("inert", "");
+      videoControlsEl.setAttribute("aria-hidden", "true");
+    }
+  }
+
+  function syncVideoControlLabels() {
+    if (!finaleVideoEl) return;
+    if (videoPlayBtn) {
+      const paused = finaleVideoEl.paused || userPausedFinaleVideo;
+      videoPlayBtn.textContent = paused ? "Play" : "Pause";
+      videoPlayBtn.setAttribute("aria-pressed", paused ? "true" : "false");
+    }
+    if (videoSoundBtn) {
+      const muted = finaleVideoEl.muted;
+      videoSoundBtn.textContent = muted ? "Sound off" : "Sound on";
+      videoSoundBtn.setAttribute("aria-pressed", muted ? "false" : "true");
+    }
+  }
+
   function updateCopyBeat(copyEl, cfg, p) {
     if (!copyEl || !cfg.copyWindow) return;
     const { in0, in1, out0, out1 } = cfg.copyWindow;
@@ -414,13 +454,57 @@
     }
   }
 
+  function updateScene6Video(p) {
+    if (!scene6El) return;
+    const isActive = p >= VIDEO_TRANS.start;
+
+    if (!isActive) {
+      scene6El.classList.remove("is-active");
+      scene6El.style.clipPath = "none";
+      scene6El.style.willChange = "auto";
+      setVideoControlsState(false);
+      if (finaleVideoEl && !finaleVideoEl.paused) {
+        finaleVideoEl.pause();
+      }
+      return;
+    }
+
+    scene6El.classList.add("is-active");
+    if (p < VIDEO_TRANS.end) {
+      const uIn = clamp(
+        (p - VIDEO_TRANS.start) / (VIDEO_TRANS.end - VIDEO_TRANS.start),
+        0,
+        1
+      );
+      scene6El.style.clipPath = diagonalRevealClip(uIn);
+      scene6El.style.willChange = "clip-path";
+    } else {
+      scene6El.style.clipPath = "none";
+      scene6El.style.willChange = "auto";
+    }
+
+    setVideoControlsState(p >= VIDEO_TRANS.end - 0.01);
+
+    const modalOpen = Boolean((filmDialog && filmDialog.open) || (atlasDialog && atlasDialog.open));
+    if (finaleVideoEl && !SCREENSHOT_MODE) {
+      if (!userPausedFinaleVideo && !modalOpen && !isReducedMotion()) {
+        if (finaleVideoEl.paused) {
+          finaleVideoEl.play().catch(() => {});
+        }
+      } else if (!finaleVideoEl.paused) {
+        finaleVideoEl.pause();
+      }
+    }
+    syncVideoControlLabels();
+  }
+
   function renderStageAtP(p) {
     const reduced = isReducedMotion();
     const px = reduced || SCREENSHOT_MODE ? 0 : ptrX;
     const py = reduced || SCREENSHOT_MODE ? 0 : ptrY;
 
     // Header strictly hidden at p = 0; reveals smoothly once scrolling begins
-    setHeaderState(p >= 0.032);
+    setHeaderState(p >= 0.028);
 
     // Compute peak transition intensity for atmosphere streak boost
     let transitionBoost = 0;
@@ -432,17 +516,14 @@
       }
     }
 
-    // Update each of the 5 scenes with strict boundary gating and culling
+    // Update each of the 5 photographic scenes with strict boundary gating and culling
     for (let i = 0; i < sceneEls.length; i++) {
       const item = sceneEls[i];
       const cfg = item.cfg;
 
       // Strict activation window: incoming scene MUST stay hidden for p < activeStart
       // and outgoing scene MUST cull once p >= activeEnd (when next scene is 100% revealed).
-      const isLast = i === sceneEls.length - 1;
-      const isActive = isLast
-        ? p >= cfg.activeStart
-        : p >= cfg.activeStart && p < cfg.activeEnd;
+      const isActive = p >= cfg.activeStart && p < cfg.activeEnd;
 
       if (!isActive) {
         item.el.classList.remove("is-active");
@@ -511,9 +592,9 @@
 
       // Scene 1 Z-sandwiched monumental cover title choreography
       if (cfg.index === 1 && coverTitleLayer) {
-        const titleFade = 1 - smoothstep(0.035, 0.135, p);
-        const titleDriftY = reduced ? 0 : -smoothstep(0, 0.14, p) * 11;
-        const titleScale = reduced ? 1 : 1 + smoothstep(0, 0.14, p) * 0.08;
+        const titleFade = 1 - smoothstep(0.028, 0.11, p);
+        const titleDriftY = reduced ? 0 : -smoothstep(0, 0.115, p) * 11;
+        const titleScale = reduced ? 1 : 1 + smoothstep(0, 0.115, p) * 0.08;
         const titlePtrX = px * 0.28;
         const titlePtrY = py * 0.22;
 
@@ -523,6 +604,14 @@
       }
 
       updateCopyBeat(item.copyEl, cfg, p);
+    }
+
+    // Scene 6: Full-Screen Edge-to-Edge Widescreen Video Finale
+    updateScene6Video(p);
+
+    // Hide particle atmosphere once Scene 6 video fully takes over (video has native particles)
+    if (atmosphereCanvas) {
+      atmosphereCanvas.style.visibility = p >= VIDEO_TRANS.end ? "hidden" : "visible";
     }
 
     return transitionBoost;
@@ -656,8 +745,90 @@
     });
   }
 
-  // Warm-decode offscreen 4K scenes sequentially after Beat 0 boots
+  // Deterministic video hero-frame seek for ?screenshot=1 captures in Scene 6
+  function prepareVideoForScreenshot(videoEl, targetSec, timeoutMs) {
+    return new Promise((resolve) => {
+      if (!videoEl) {
+        resolve();
+        return;
+      }
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(finish, timeoutMs);
+
+      const onFrameReady = () => {
+        if (typeof videoEl.requestVideoFrameCallback === "function") {
+          const vfcTimer = setTimeout(finish, 300);
+          videoEl.requestVideoFrameCallback(() => {
+            clearTimeout(vfcTimer);
+            finish();
+          });
+        } else {
+          requestAnimationFrame(() => requestAnimationFrame(finish));
+        }
+      };
+
+      const doSeek = () => {
+        videoEl.pause();
+        const dur = Number.isFinite(videoEl.duration) && videoEl.duration > 0 ? videoEl.duration : 15;
+        const maxSeek =
+          videoEl.seekable && videoEl.seekable.length > 0
+            ? videoEl.seekable.end(videoEl.seekable.length - 1)
+            : dur;
+        const clampedTime = clamp(Math.min(targetSec, maxSeek > 0.2 ? maxSeek - 0.1 : targetSec), 0.1, Math.max(0.1, dur - 0.2));
+        if (Math.abs(videoEl.currentTime - clampedTime) < 0.05 && videoEl.readyState >= 2) {
+          onFrameReady();
+          return;
+        }
+        videoEl.addEventListener("seeked", onFrameReady, { once: true });
+        try {
+          videoEl.currentTime = clampedTime;
+        } catch (_) {
+          finish();
+        }
+      };
+
+      const onCanSeek = () => {
+        const hasRange =
+          videoEl.seekable &&
+          videoEl.seekable.length > 0 &&
+          videoEl.seekable.end(videoEl.seekable.length - 1) >= targetSec;
+        if (hasRange || videoEl.readyState >= 4) {
+          doSeek();
+        } else {
+          const fallbackTimer = setTimeout(doSeek, 2500);
+          videoEl.addEventListener(
+            "canplaythrough",
+            () => {
+              clearTimeout(fallbackTimer);
+              doSeek();
+            },
+            { once: true }
+          );
+        }
+      };
+
+      videoEl.addEventListener("error", finish, { once: true });
+      if (videoEl.readyState >= 2) {
+        onCanSeek();
+      } else {
+        videoEl.addEventListener("loadeddata", onCanSeek, { once: true });
+        videoEl.preload = "auto";
+        videoEl.load();
+      }
+    });
+  }
+
+  // Warm-decode offscreen 4K scenes and warm Scene 6 video metadata after Beat 0 boots
   function warmOffscreenLayers() {
+    if (finaleVideoEl && finaleVideoEl.preload === "none") {
+      finaleVideoEl.preload = "metadata";
+    }
     const offscreen = Array.from(
       document.querySelectorAll("#scene-2 img, #scene-3 img, #scene-4 img, #scene-5 img")
     );
@@ -676,10 +847,11 @@
     setTimeout(next, 250);
   }
 
-  // Dialog Wiring (Film Screening & 3D Specimen Atlas)
-  function wireDialogs() {
+  // Dialog & Scene 6 Playback Controls Wiring
+  function wireDialogsAndVideo() {
     function openFilmModal() {
       if (!filmDialog || filmDialog.open) return;
+      if (finaleVideoEl && !finaleVideoEl.paused) finaleVideoEl.pause();
       filmDialog.showModal();
       if (filmVideo && !isReducedMotion()) {
         filmVideo.play().catch(() => {});
@@ -688,6 +860,7 @@
 
     function openAtlasModal() {
       if (!atlasDialog || atlasDialog.open) return;
+      if (finaleVideoEl && !finaleVideoEl.paused) finaleVideoEl.pause();
       atlasDialog.showModal();
       if (atlasViewer) atlasViewer.start();
     }
@@ -701,14 +874,50 @@
         atlasViewer.stop();
       }
       dlg.close();
+      updateScene6Video(currentP);
     }
 
     if (brandHomeBtn) {
       brandHomeBtn.addEventListener("click", () => scrollToP(0, true));
     }
     if (headerFilmBtn) headerFilmBtn.addEventListener("click", openFilmModal);
-    if (finaleFilmBtn) finaleFilmBtn.addEventListener("click", openFilmModal);
     if (headerAtlasBtn) headerAtlasBtn.addEventListener("click", openAtlasModal);
+
+    // Scene 5 CTA scrolls smoothly into Scene 6 full-screen video & enables audio
+    if (finaleFilmBtn) {
+      finaleFilmBtn.addEventListener("click", () => {
+        userPausedFinaleVideo = false;
+        if (finaleVideoEl) {
+          finaleVideoEl.muted = false;
+          finaleVideoEl.play().catch(() => {});
+          syncVideoControlLabels();
+        }
+        scrollToP(0.96, true);
+      });
+    }
+
+    if (videoPlayBtn && finaleVideoEl) {
+      videoPlayBtn.addEventListener("click", () => {
+        if (finaleVideoEl.paused) {
+          userPausedFinaleVideo = false;
+          finaleVideoEl.play().catch(() => {});
+        } else {
+          userPausedFinaleVideo = true;
+          finaleVideoEl.pause();
+        }
+        syncVideoControlLabels();
+      });
+    }
+
+    if (videoSoundBtn && finaleVideoEl) {
+      videoSoundBtn.addEventListener("click", () => {
+        finaleVideoEl.muted = !finaleVideoEl.muted;
+        if (!finaleVideoEl.muted && finaleVideoEl.paused && !userPausedFinaleVideo) {
+          finaleVideoEl.play().catch(() => {});
+        }
+        syncVideoControlLabels();
+      });
+    }
 
     for (const btn of document.querySelectorAll("[data-close-dialog]")) {
       btn.addEventListener("click", () => closeDialog(btn.closest("dialog")));
@@ -852,11 +1061,13 @@
       targetPtrY = 0;
     });
 
-    // Click open stage to trigger 30-degree prismatic flash smear burst
+    // Click open stage to trigger 30-degree prismatic flash smear burst (Scenes 1-5)
     document.addEventListener("click", (e) => {
-      if (SCREENSHOT_MODE || isReducedMotion()) return;
+      if (SCREENSHOT_MODE || isReducedMotion() || currentP >= VIDEO_TRANS.start) return;
       if (
-        e.target.closest("button, a, input, label, dialog, .story-beat, .site-header")
+        e.target.closest(
+          "button, a, input, label, dialog, .story-beat, .site-header, .video-controls"
+        )
       ) {
         return;
       }
@@ -898,7 +1109,7 @@
 
       const transitionBoost = renderStageAtP(currentP);
 
-      if (atmosphere) {
+      if (atmosphere && currentP < VIDEO_TRANS.end) {
         updateAtmosphereQuietZones();
         atmosphere.setMotionState({
           p: currentP,
@@ -919,7 +1130,7 @@
 
   // Deterministic Bootstrap
   async function boot() {
-    wireDialogs();
+    wireDialogsAndVideo();
     wirePrismaticLab();
     wireInputs();
 
@@ -934,7 +1145,7 @@
 
     if (SCREENSHOT_MODE) {
       const transitionBoost = renderStageAtP(currentP);
-      if (atmosphere) {
+      if (atmosphere && currentP < VIDEO_TRANS.end) {
         atmosphere.setMotionState({
           p: currentP,
           velocity: 0,
@@ -946,11 +1157,18 @@
         atmosphere.render(0, 0.016);
       }
 
-      // Wait for all currently visible scene images + fonts + 2 rAFs before marking ready
+      // Wait for visible scene images + fonts first so Playwright's networkidle settles cleanly
       const visibleImgs = Array.from(document.querySelectorAll(".scene.is-active img"));
       await waitForImages(visibleImgs, 12000);
+
       if (document.fonts && document.fonts.ready) {
         await document.fonts.ready;
+      }
+
+      // In Scene 6, wait briefly for Playwright networkidle (500ms quiet window) before streaming MP4
+      if (currentP >= VIDEO_TRANS.start && finaleVideoEl) {
+        await new Promise((r) => setTimeout(r, 650));
+        await prepareVideoForScreenshot(finaleVideoEl, 4.7, 9000);
       }
 
       await new Promise((r) =>
@@ -959,7 +1177,9 @@
 
       renderStageAtP(currentP);
       updateAtmosphereQuietZones();
-      if (atmosphere) atmosphere.render(0, 0.016);
+      if (atmosphere && currentP < VIDEO_TRANS.end) {
+        atmosphere.render(0, 0.016);
+      }
       collectQATextBoxes(currentP);
       document.body.id = "screenshot-ready";
       return;
