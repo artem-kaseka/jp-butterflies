@@ -1,6 +1,6 @@
-/* Butterflies - Scroll-Driven 6-Scene 2.5D Multi-Plane Parallax & Full-Screen Video Engine
- * Pure reversible function of scroll progress p in [0, 1].
- * Deterministic QA hooks: ?p=<0..1>, ?screenshot=1, ?reducedMotion=1
+/* Butterflies - Scroll-Driven 6-Scene 2.5D Multi-Plane Parallax, Light Mode Moth Trap,
+ * Tetrachromat UV Prism, Web Audio Analyser & Full-Screen Widescreen Video Engine.
+ * Deterministic QA hooks: ?p=<0..1>, ?screenshot=1, ?reducedMotion=1, ?moths=1, ?uvPreview=1
  */
 
 (function () {
@@ -10,6 +10,8 @@
   const SCREENSHOT_MODE = params.get("screenshot") === "1";
   const URL_P = params.has("p") ? clamp(parseFloat(params.get("p")), 0, 1) : null;
   const REDUCED_PARAM = params.get("reducedMotion") === "1";
+  const MOTHS_PARAM = params.get("moths") === "1";
+  const UV_PREVIEW_PARAM = params.get("uvPreview") === "1";
 
   const reducedMedia = window.matchMedia("(prefers-reduced-motion: reduce)");
   const coarsePointerMedia = window.matchMedia("(pointer: coarse)");
@@ -32,39 +34,59 @@
     return t * t * (3 - 2 * t);
   }
 
-  // Asymmetric edge-clamp: prevents anchored cut edges from drifting inward into view,
-  // while freely allowing outward tucking past the anchored borders.
-  function clampEdge(tx, ty, edges) {
+  // Smooth C1 tanh soft-knee clamping: prevents anchored cut borders from pulling into view
+  // while preserving gentle parallax response instead of hitting a hard brick wall.
+  function softMaxZero(v, headroom) {
+    if (v >= 0) return v;
+    return headroom * Math.tanh(v / Math.max(0.1, headroom));
+  }
+
+  function softMinZero(v, headroom) {
+    if (v <= 0) return v;
+    return headroom * Math.tanh(v / Math.max(0.1, headroom));
+  }
+
+  function softClampEdge(tx, ty, edges, headroom = 1.6) {
     let cx = tx;
     let cy = ty;
     if (edges.left && edges.right) {
-      cx = 0;
+      cx = headroom * Math.tanh(cx / Math.max(0.1, headroom));
     } else if (edges.left) {
-      cx = Math.min(0, cx);
+      cx = softMinZero(cx, headroom * 0.45);
     } else if (edges.right) {
-      cx = Math.max(0, cx);
+      cx = softMaxZero(cx, headroom * 0.45);
     }
+
     if (edges.top && edges.bottom) {
-      cy = 0;
+      cy = headroom * Math.tanh(cy / Math.max(0.1, headroom));
     } else if (edges.top) {
-      cy = Math.min(0, cy);
+      cy = softMinZero(cy, headroom * 0.45);
     } else if (edges.bottom) {
-      cy = Math.max(0, cy);
+      cy = softMaxZero(cy, headroom * 0.45);
     }
     return { x: cx, y: cy };
   }
 
-  // Compute exact 30-degree top-left-to-bottom-right diagonal reveal clip-path polygon.
-  // Wavefront: x + 0.58 * y <= d, for d in [0, 158].
-  // Strictly zero area at u <= 0 so incoming scene never flashes at start - 0.001 or start.
-  function diagonalRevealClip(u) {
-    if (u <= 0.0005) return "polygon(0% 0%, 0% 0%, 0% 0%)";
+  // Exact pixel-space 30-degree diagonal reveal clip-path polygon.
+  // direction = +1: enters top-left -> bottom-right (for Scene 3 left-side trio).
+  // direction = -1: enters bottom-right -> top-left (for Scenes 2, 4, 5, 6 right/bottom subjects).
+  // Strictly zero area at u <= 0.0005 so zero pre-wipe flashes ever occur.
+  function diagonalRevealClip(u, direction) {
+    if (u <= 0.0005) {
+      return direction < 0
+        ? "polygon(100% 100%, 100% 100%, 100% 100%)"
+        : "polygon(0% 0%, 0% 0%, 0% 0%)";
+    }
     if (u >= 0.9995) return "none";
 
-    const k = 0.58;
-    const d = u * (100 + 100 * k);
-    const pts = [[0, 0]];
+    const vw = Math.max(1, window.innerWidth);
+    const vh = Math.max(1, window.innerHeight);
+    // Exact pixel-space 30-degree slope in percentage coordinates
+    const k = Math.tan(Math.PI / 6) * (vh / vw);
+    const dMax = 100 + 100 * k;
+    const d = u * dMax;
 
+    const pts = [[0, 0]];
     if (d <= 100) {
       pts.push([d, 0]);
     } else {
@@ -73,33 +95,35 @@
     }
 
     if (d >= 100 * k) {
-      const bx = clamp(d - 100 * k, 0, 100);
-      pts.push([bx, 100]);
+      pts.push([clamp(d - 100 * k, 0, 100), 100]);
       pts.push([0, 100]);
     } else {
       pts.push([0, clamp(d / k, 0, 100)]);
     }
 
+    const mapped =
+      direction < 0 ? pts.map(([x, y]) => [100 - x, 100 - y]) : pts;
+
     return (
       "polygon(" +
-      pts.map((pt) => `${pt[0].toFixed(2)}% ${pt[1].toFixed(2)}%`).join(", ") +
+      mapped.map((pt) => `${pt[0].toFixed(2)}% ${pt[1].toFixed(2)}%`).join(", ") +
       ")"
     );
   }
 
-  // 6-Scene timeline windows and 5 strictly one-way transitions.
-  // Guaranteed <= 6 active 4K textures at every scroll p.
+  // 6-Scene timeline windows and 5 strictly one-way pixel-true 30-degree transitions.
+  // direction: -1 enters bottom-right -> top-left (butterfly side); +1 enters top-left -> bottom-right.
   const TRANSITIONS = [
-    { start: 0.12, end: 0.17 }, // T1: Scene 1 -> Scene 2
-    { start: 0.29, end: 0.34 }, // T2: Scene 2 -> Scene 3
-    { start: 0.46, end: 0.51 }, // T3: Scene 3 -> Scene 4
-    { start: 0.63, end: 0.68 }, // T4: Scene 4 -> Scene 5
-    { start: 0.81, end: 0.87 }, // T5: Scene 5 -> Scene 6 (Full-Screen Video Finale)
+    { start: 0.12, end: 0.17, dir: -1 }, // T1: Scene 1 -> Scene 2 (Morpho right)
+    { start: 0.29, end: 0.34, dir: 1 },  // T2: Scene 2 -> Scene 3 (Trio left)
+    { start: 0.46, end: 0.51, dir: -1 }, // T3: Scene 3 -> Scene 4 (Swarm right)
+    { start: 0.63, end: 0.68, dir: -1 }, // T4: Scene 4 -> Scene 5 (Constellation bottom)
+    { start: 0.81, end: 0.87, dir: -1 }, // T5: Scene 5 -> Scene 6 (Full-Screen Video)
   ];
 
   const VIDEO_TRANS = TRANSITIONS[4];
 
-  // Spatial choreography per photographic parallax scene (Scenes 1-5, synchronized with manifest.json).
+  // Spatial choreography per photographic parallax scene (Scenes 1-5)
   const SCENES = [
     {
       index: 1,
@@ -107,6 +131,7 @@
       activeEnd: TRANSITIONS[0].end,
       inTrans: null,
       outTrans: TRANSITIONS[0],
+      mobileShiftX: 0,
       sceneMotion: { s0: 1.04, s1: 1.13, x0: 0, x1: -1.6, y0: 0, y1: -1.2 },
       midMotion: {
         s0: 1.02,
@@ -138,6 +163,7 @@
       activeEnd: TRANSITIONS[1].end,
       inTrans: TRANSITIONS[0],
       outTrans: TRANSITIONS[1],
+      mobileShiftX: -14,
       copyWindow: { in0: 0.158, in1: 0.188, out0: 0.268, out1: 0.294 },
       sceneMotion: { s0: 1.05, s1: 1.13, x0: 1.2, x1: -1.8, y0: 0.8, y1: -1.0 },
       midMotion: {
@@ -170,6 +196,7 @@
       activeEnd: TRANSITIONS[2].end,
       inTrans: TRANSITIONS[1],
       outTrans: TRANSITIONS[2],
+      mobileShiftX: 14,
       copyWindow: { in0: 0.328, in1: 0.358, out0: 0.438, out1: 0.464 },
       sceneMotion: { s0: 1.09, s1: 1.15, x0: -0.6, x1: 1.4, y0: 4.0, y1: 2.2 },
       midMotion: {
@@ -202,6 +229,7 @@
       activeEnd: TRANSITIONS[3].end,
       inTrans: TRANSITIONS[2],
       outTrans: TRANSITIONS[3],
+      mobileShiftX: -12,
       copyWindow: { in0: 0.498, in1: 0.528, out0: 0.608, out1: 0.634 },
       sceneMotion: { s0: 1.04, s1: 1.14, x0: 1.4, x1: -1.4, y0: 1.2, y1: -1.2 },
       midMotion: {
@@ -216,14 +244,14 @@
         edges: { right: true, bottom: true },
       },
       nearMotion: {
-        s0: 1.02,
+        s0: 1.04,
         s1: 1.22,
         x0: 0.6,
         x1: 11.0,
         y0: 0,
         y1: 0,
         ptrX: 28,
-        ptrY: 0,
+        ptrY: 14,
         blurOut: 6.5,
         edges: { right: true, top: true, bottom: true },
       },
@@ -234,27 +262,28 @@
       activeEnd: TRANSITIONS[4].end,
       inTrans: TRANSITIONS[3],
       outTrans: TRANSITIONS[4],
+      mobileShiftX: 0,
       copyWindow: { in0: 0.668, in1: 0.70, out0: 0.788, out1: 0.815 },
       sceneMotion: { s0: 1.06, s1: 1.13, x0: 0, x1: 0, y0: 1.4, y1: -1.0 },
       midMotion: {
-        s0: 1.04,
-        s1: 1.13,
+        s0: 1.06,
+        s1: 1.15,
         x0: 0,
         x1: 0,
         y0: 2.2,
         y1: 5.5,
-        ptrX: 0,
+        ptrX: 12,
         ptrY: 8,
         edges: { left: true, right: true, bottom: true },
       },
       nearMotion: {
-        s0: 1.04,
-        s1: 1.20,
+        s0: 1.06,
+        s1: 1.22,
         x0: 0,
         x1: 0,
         y0: 3.4,
         y1: 8.5,
-        ptrX: 0,
+        ptrX: 22,
         ptrY: 14,
         blurOut: 5.5,
         edges: { left: true, right: true, bottom: true },
@@ -267,22 +296,30 @@
   const loaderEl = document.getElementById("stage-loader");
   const headerEl = document.getElementById("site-header");
   const brandHomeBtn = document.getElementById("brand-home-btn");
+  const themeTrapBtn = document.getElementById("theme-trap-btn");
   const openAtlasBtn = document.getElementById("open-atlas-btn");
+  const finaleAtlasBtn = document.getElementById("finale-atlas-btn");
+  const finaleReplayBtn = document.getElementById("finale-replay-btn");
+  const finalePillEl = document.getElementById("finale-pill");
   const coverTitleLayer = document.getElementById("cover-title-layer");
+  const coverTitleEl = document.getElementById("cover-title");
+  const coverHairlineEl = document.getElementById("cover-hairline");
   const spacerEl = document.getElementById("scroll-spacer");
   const atmosphereCanvas = document.getElementById("atmosphere-canvas");
+  const uvPrismCanvas = document.getElementById("uv-prism-canvas");
+  const mothSwarmCanvas = document.getElementById("moth-swarm-canvas");
 
   // Scene 6 Full-Screen Video Finale & Corner Controls
   const scene6El = document.getElementById("scene-6");
   const finaleVideoEl = document.getElementById("finale-fullscreen-video");
-  const stageControlsEl = document.getElementById("stage-controls");
   const videoPlayBtn = document.getElementById("video-play-btn");
   const siteSoundBtn = document.getElementById("site-sound-btn");
 
   const atlasDialog = document.getElementById("atlas-dialog");
   const atlasCanvas = document.getElementById("atlas-canvas");
   const atlasThumbs = document.getElementById("atlas-thumbs");
-  const atlasNameEl = document.getElementById("atlas-species-name");
+  const atlasBgLatinEl = document.getElementById("atlas-bg-latin");
+  const atlasNameEl = document.getElementById("atlas-dialog-title");
   const atlasLatinEl = document.getElementById("atlas-species-latin");
   const atlasDescEl = document.getElementById("atlas-species-desc");
   const atlasFlapSlider = document.getElementById("atlas-flap");
@@ -302,6 +339,21 @@
     };
   });
 
+  // Select responsive 1080p mobile plates on <= 1024px viewports & mobile video on <= 768px
+  const USE_MOBILE_LAYERS = window.innerWidth <= 1024;
+  const USE_MOBILE_VIDEO = window.innerWidth <= 768;
+
+  if (USE_MOBILE_LAYERS) {
+    for (const img of document.querySelectorAll("img[data-mobile-src]")) {
+      const mSrc = img.getAttribute("data-mobile-src");
+      if (mSrc) img.src = mSrc;
+    }
+  }
+  if (USE_MOBILE_VIDEO && finaleVideoEl) {
+    const mVid = finaleVideoEl.getAttribute("data-mobile-src");
+    if (mVid) finaleVideoEl.src = mVid;
+  }
+
   if (SCREENSHOT_MODE) {
     document.body.classList.add("screenshot-mode");
     if (loaderEl) loaderEl.style.display = "none";
@@ -316,7 +368,31 @@
       })
     : null;
 
-  // Interactive 3D Species Atlas Viewer (lazy-started only while dialog is open)
+  // WebGL2 Tetrachromat UV Flash-Loupe, Strobe Pop & 30-Deg Wavefront Overlay
+  const uvPrism = window.UVPrismOverlay
+    ? new window.UVPrismOverlay(uvPrismCanvas, {
+        screenshotMode: SCREENSHOT_MODE && !UV_PREVIEW_PARAM,
+        uvPreview: UV_PREVIEW_PARAM,
+        reducedMotion: isReducedMotion(),
+      })
+    : null;
+
+  // WebGL2 Light Mode Trap Moth Swarm
+  let lightTrapActive = false;
+  let mothCovered = false;
+
+  const mothSwarm = window.MothSwarmTrap
+    ? new window.MothSwarmTrap(mothSwarmCanvas, {
+        reducedMotion: isReducedMotion(),
+        screenshotMode: SCREENSHOT_MODE,
+        onCovered: () => {
+          if (!lightTrapActive) return;
+          applyMothCoveredState(true);
+        },
+      })
+    : null;
+
+  // Interactive Full-Bleed 3D Iridescent Species Atlas Viewer
   const atlasViewer = window.JPSpecimenAtlasViewer
     ? new window.JPSpecimenAtlasViewer(atlasCanvas, {
         reducedMotion: isReducedMotion(),
@@ -333,14 +409,32 @@
   let targetPtrY = 0;
   let ptrX = 0;
   let ptrY = 0;
+  let lastPtrClientX = window.innerWidth * 0.5;
+  let lastPtrClientY = window.innerHeight * 0.5;
+  let ptrVelX = 0;
+  let ptrVelY = 0;
 
   let lastTs = performance.now();
   let startTs = lastTs;
   let headerVisible = false;
-  let controlsVisible = false;
+  let finaleVisible = false;
   let userPausedFinaleVideo = false;
   let userMutedAudio = false;
   let audioUnlockAttached = false;
+  let videoPreloaded = false;
+  let videoPhaseSynced = false;
+
+  // Cached quietRects (recomputed ONLY on resize or active beat/header change - zero 60fps reflow!)
+  let cachedQuietKey = "";
+  let cachedQuietRects = [];
+  const warmedScenes = new Set([1]);
+
+  // Web Audio AnalyserNode state
+  let audioCtx = null;
+  let analyser = null;
+  let freqData = null;
+  let smoothSubKick = 0;
+  let smoothAirHat = 0;
 
   function maxScrollY() {
     const total = spacerEl ? spacerEl.offsetHeight : document.documentElement.scrollHeight;
@@ -357,6 +451,69 @@
     window.scrollTo({
       top: y,
       behavior: smooth && !isReducedMotion() ? "smooth" : "auto",
+    });
+  }
+
+  function getSwitchRect() {
+    return themeTrapBtn ? themeTrapBtn.getBoundingClientRect() : null;
+  }
+
+  function applyMothCoveredState(covered) {
+    mothCovered = covered;
+    if (covered) {
+      document.body.classList.add("moth-covered");
+      if (coverTitleEl) {
+        coverTitleEl.textContent = "MOTHS";
+        coverTitleEl.setAttribute("data-qa-label", "cover-title: MOTHS");
+      }
+      if (brandHomeBtn) brandHomeBtn.textContent = "Moths";
+      if (themeTrapBtn) {
+        themeTrapBtn.textContent = "Dark mode";
+        themeTrapBtn.setAttribute("aria-pressed", "true");
+      }
+    } else {
+      document.body.classList.remove("moth-covered");
+      if (coverTitleEl) {
+        coverTitleEl.textContent = "BUTTERFLIES";
+        coverTitleEl.setAttribute("data-qa-label", "cover-title: BUTTERFLIES");
+      }
+      if (brandHomeBtn) brandHomeBtn.textContent = "Butterflies";
+      if (themeTrapBtn) {
+        themeTrapBtn.textContent = "Light mode";
+        themeTrapBtn.setAttribute("aria-pressed", "false");
+      }
+    }
+  }
+
+  function toggleLightModeTrap() {
+    if (!lightTrapActive) {
+      lightTrapActive = true;
+      document.body.classList.add("light-trap");
+      if (themeTrapBtn) themeTrapBtn.setAttribute("aria-pressed", "true");
+      if (mothSwarm) {
+        mothSwarm.activate(getSwitchRect());
+      } else {
+        applyMothCoveredState(true);
+      }
+    } else {
+      lightTrapActive = false;
+      document.body.classList.remove("light-trap");
+      applyMothCoveredState(false);
+      if (mothSwarm) {
+        mothSwarm.deactivate();
+      }
+    }
+  }
+
+  // Lazy-decode ONLY the adjacent next scene to keep mobile GPU memory lean
+  function warmSceneIndex(sceneNum) {
+    if (warmedScenes.has(sceneNum) || sceneNum < 1 || sceneNum > 5) return;
+    warmedScenes.add(sceneNum);
+    const imgs = document.querySelectorAll(`#scene-${sceneNum} img`);
+    imgs.forEach((img) => {
+      if (typeof img.decode === "function") {
+        img.decode().catch(() => {});
+      }
     });
   }
 
@@ -388,30 +545,34 @@
     }
   }
 
-  function setStageControlsState(visible, showVideoPlay) {
-    if (stageControlsEl && visible !== controlsVisible) {
-      controlsVisible = visible;
-      if (visible) {
-        stageControlsEl.classList.add("is-visible");
-        stageControlsEl.removeAttribute("inert");
-        stageControlsEl.setAttribute("aria-hidden", "false");
+  function setFinaleUIState(inScene6) {
+    if (finalePillEl && inScene6 !== finaleVisible) {
+      finaleVisible = inScene6;
+      if (inScene6) {
+        finalePillEl.classList.add("is-visible");
+        finalePillEl.removeAttribute("inert");
+        finalePillEl.setAttribute("aria-hidden", "false");
       } else {
-        stageControlsEl.classList.remove("is-visible");
-        stageControlsEl.setAttribute("inert", "");
-        stageControlsEl.setAttribute("aria-hidden", "true");
+        finalePillEl.classList.remove("is-visible");
+        finalePillEl.setAttribute("inert", "");
+        finalePillEl.setAttribute("aria-hidden", "true");
       }
     }
     if (videoPlayBtn) {
-      videoPlayBtn.hidden = !showVideoPlay;
+      videoPlayBtn.hidden = !inScene6;
     }
   }
 
   function syncAudioAndVideoLabels() {
     if (siteSoundBtn && siteAudio) {
       const playing = !siteAudio.paused && !siteAudio.muted && !userMutedAudio;
-      const labelOn = SCREENSHOT_MODE ? true : playing;
-      siteSoundBtn.textContent = labelOn ? "Sound on" : "Sound off";
-      siteSoundBtn.setAttribute("aria-pressed", labelOn ? "true" : "false");
+      if (SCREENSHOT_MODE) {
+        siteSoundBtn.textContent = "Sound";
+        siteSoundBtn.setAttribute("aria-pressed", "false");
+      } else {
+        siteSoundBtn.textContent = playing ? "Sound on" : "Sound";
+        siteSoundBtn.setAttribute("aria-pressed", playing ? "true" : "false");
+      }
     }
     if (videoPlayBtn && finaleVideoEl) {
       const paused = finaleVideoEl.paused || userPausedFinaleVideo;
@@ -420,14 +581,93 @@
     }
   }
 
-  // Seamless site-wide looping soundtrack autoplay with first-gesture unlock fallback
+  // Web Audio AnalyserNode wiring for real sub-kick & hi-hat reactivity
+  function ensureAudioAnalyser() {
+    if (analyser || !siteAudio || SCREENSHOT_MODE) return;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    try {
+      audioCtx = new Ctx();
+      const src = audioCtx.createMediaElementSource(siteAudio);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.78;
+      src.connect(analyser);
+      analyser.connect(audioCtx.destination);
+      freqData = new Uint8Array(analyser.frequencyBinCount);
+    } catch (_) {
+      analyser = null;
+    }
+  }
+
+  function sampleAudioBands(dt) {
+    if (!analyser || !freqData || !siteAudio || siteAudio.paused || siteAudio.muted) {
+      smoothSubKick = Math.max(0, smoothSubKick - dt * 4);
+      smoothAirHat = Math.max(0, smoothAirHat - dt * 5);
+      return { subKick: smoothSubKick, airHat: smoothAirHat };
+    }
+    analyser.getByteFrequencyData(freqData);
+    // Sub-bass kick bins (0..4 ~ 0..750Hz) and crisp hi-hat air bins (26..64 ~ 5..12kHz)
+    let subSum = 0;
+    for (let i = 0; i < 4; i++) subSum += freqData[i];
+    let airSum = 0;
+    for (let i = 26; i < 58 && i < freqData.length; i++) airSum += freqData[i];
+
+    const rawKick = Math.max(0, subSum / (4 * 255) - 0.35) / 0.65;
+    const rawAir = Math.max(0, airSum / (32 * 255) - 0.14) / 0.86;
+    smoothSubKick += (clamp(rawKick, 0, 1) - smoothSubKick) * Math.min(1, dt * 18);
+    smoothAirHat += (clamp(rawAir, 0, 1) - smoothAirHat) * Math.min(1, dt * 16);
+    return { subKick: smoothSubKick, airHat: smoothAirHat };
+  }
+
+  // Smooth volume ramp 0 -> 0.72 over 350ms
+  function rampAudioVolume(targetVol, durationMs) {
+    if (!siteAudio) return;
+    const startVol = siteAudio.volume;
+    const t0 = performance.now();
+    function step(now) {
+      if (!siteAudio || siteAudio.paused || userMutedAudio) return;
+      const u = clamp((now - t0) / Math.max(1, durationMs), 0, 1);
+      siteAudio.volume = lerp(startVol, targetVol, u * u * (3 - 2 * u));
+      if (u < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
+  function startSiteAudioPlayback() {
+    if (!siteAudio || SCREENSHOT_MODE) return Promise.resolve(false);
+    ensureAudioAnalyser();
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+    siteAudio.muted = false;
+    siteAudio.volume = 0.02;
+    const p = siteAudio.play();
+    if (p && typeof p.then === "function") {
+      return p
+        .then(() => {
+          rampAudioVolume(0.72, 350);
+          syncAudioAndVideoLabels();
+          return true;
+        })
+        .catch(() => {
+          syncAudioAndVideoLabels();
+          return false;
+        });
+    }
+    rampAudioVolume(0.72, 350);
+    syncAudioAndVideoLabels();
+    return Promise.resolve(true);
+  }
+
+  // Seamless site-wide looping soundtrack autoplay with valid-gesture unlock (no non-activating wheel)
   function initSiteAudio() {
     if (!siteAudio || SCREENSHOT_MODE) {
       syncAudioAndVideoLabels();
       return;
     }
 
-    const unlockEvents = ["pointerdown", "wheel", "touchstart", "keydown", "click"];
+    const unlockEvents = ["pointerdown", "click", "keydown"];
 
     function detachUnlock() {
       if (!audioUnlockAttached) return;
@@ -446,14 +686,9 @@
         detachUnlock();
         return;
       }
-      siteAudio.muted = false;
-      siteAudio
-        .play()
-        .then(() => {
-          detachUnlock();
-          syncAudioAndVideoLabels();
-        })
-        .catch(() => {});
+      startSiteAudioPlayback().then((ok) => {
+        if (ok) detachUnlock();
+      });
     }
 
     function attachUnlock() {
@@ -464,23 +699,12 @@
       }
     }
 
-    siteAudio.volume = 0.85;
-    siteAudio.muted = false;
     siteAudio.addEventListener("play", syncAudioAndVideoLabels);
     siteAudio.addEventListener("pause", syncAudioAndVideoLabels);
 
-    const playPromise = siteAudio.play();
-    if (playPromise && typeof playPromise.then === "function") {
-      playPromise
-        .then(() => {
-          detachUnlock();
-          syncAudioAndVideoLabels();
-        })
-        .catch(() => {
-          attachUnlock();
-          syncAudioAndVideoLabels();
-        });
-    }
+    startSiteAudioPlayback().then((ok) => {
+      if (!ok) attachUnlock();
+    });
   }
 
   function updateCopyBeat(copyEl, cfg, p) {
@@ -517,15 +741,22 @@
 
   function updateScene6Video(p) {
     if (!scene6El) return;
-    const isActive = p >= VIDEO_TRANS.start;
 
-    // Keep full-screen video permanently muted so site-audio never doubles
+    // Preload self-contained calm-graded video gently once user reaches Scene 4/5 (p >= 0.55)
+    if (!SCREENSHOT_MODE && !videoPreloaded && p >= 0.55 && finaleVideoEl) {
+      videoPreloaded = true;
+      finaleVideoEl.preload = "auto";
+      finaleVideoEl.load();
+    }
+
+    const isActive = p >= VIDEO_TRANS.start;
     if (finaleVideoEl) finaleVideoEl.muted = true;
 
     if (!isActive) {
       scene6El.classList.remove("is-active");
       scene6El.style.clipPath = "none";
       scene6El.style.willChange = "auto";
+      videoPhaseSynced = false;
       if (finaleVideoEl && !finaleVideoEl.paused) {
         finaleVideoEl.pause();
       }
@@ -539,7 +770,7 @@
         0,
         1
       );
-      scene6El.style.clipPath = diagonalRevealClip(uIn);
+      scene6El.style.clipPath = diagonalRevealClip(uIn, VIDEO_TRANS.dir);
       scene6El.style.willChange = "clip-path";
     } else {
       scene6El.style.clipPath = "none";
@@ -549,6 +780,16 @@
     const modalOpen = Boolean(atlasDialog && atlasDialog.open);
     if (finaleVideoEl && !SCREENSHOT_MODE) {
       if (!userPausedFinaleVideo && !modalOpen && !isReducedMotion()) {
+        // Phase-lock video to the 15.0s looping soundtrack on first entry
+        if (!videoPhaseSynced && siteAudio && !siteAudio.paused && finaleVideoEl.readyState >= 1) {
+          videoPhaseSynced = true;
+          try {
+            const targetT = siteAudio.currentTime % 15.0;
+            if (Math.abs(finaleVideoEl.currentTime - targetT) > 0.18) {
+              finaleVideoEl.currentTime = targetT;
+            }
+          } catch (_) {}
+        }
         if (finaleVideoEl.paused) {
           finaleVideoEl.play().catch(() => {});
         }
@@ -558,33 +799,58 @@
     }
   }
 
-  function renderStageAtP(p) {
+  function renderStageAtP(p, timeSec) {
     const reduced = isReducedMotion();
     const px = reduced || SCREENSHOT_MODE ? 0 : ptrX;
     const py = reduced || SCREENSHOT_MODE ? 0 : ptrY;
+    const isPortraitMobile = window.innerWidth <= 680;
 
-    // Header and bottom-right audio control strictly hidden at p = 0; reveal once scrolling starts
+    // Gentle idle hover-breathing (+-0.28% Y) so Frame 0 feels alive before mouse movement
+    const breathY =
+      reduced || SCREENSHOT_MODE ? 0 : Math.sin((timeSec || 0) * 1.15) * 0.28;
+
     const scrolled = p >= 0.028;
     setHeaderState(scrolled);
-    setStageControlsState(scrolled, p >= VIDEO_TRANS.end - 0.01);
+    setFinaleUIState(p >= VIDEO_TRANS.end - 0.01);
 
-    // Compute peak transition intensity for atmosphere streak boost
+    if (coverHairlineEl) {
+      const hAlpha = 1 - smoothstep(0.0, 0.03, p);
+      coverHairlineEl.style.opacity = (hAlpha * 0.85).toFixed(3);
+      coverHairlineEl.style.visibility = hAlpha > 0.02 ? "visible" : "hidden";
+    }
+
+    // Track active transition wavefront for UVPrismOverlay + atmosphere boost
     let transitionBoost = 0;
+    let waveProgress = -1;
+    let waveDirection = -1;
+    let waveIntensity = 0;
+
     for (let i = 0; i < TRANSITIONS.length; i++) {
       const tr = TRANSITIONS[i];
       if (p >= tr.start && p <= tr.end) {
-        const u = (p - tr.start) / (tr.end - tr.start);
-        transitionBoost = Math.max(transitionBoost, Math.sin(u * Math.PI));
+        const u = clamp((p - tr.start) / (tr.end - tr.start), 0, 1);
+        const env = Math.sin(u * Math.PI);
+        if (env >= transitionBoost) {
+          transitionBoost = env;
+          waveProgress = u;
+          waveDirection = tr.dir;
+          waveIntensity = env;
+        }
       }
     }
 
-    // Update each of the 5 photographic scenes with strict boundary gating and culling
+    if (uvPrism && typeof uvPrism.setTransitionWavefront === "function") {
+      uvPrism.setTransitionWavefront(
+        waveProgress >= 0 ? waveProgress : 0,
+        waveDirection,
+        SCREENSHOT_MODE ? 0 : waveIntensity
+      );
+    }
+
+    // Update each of the 5 photographic scenes with strict boundary gating, culling & adjacent lazy warm
     for (let i = 0; i < sceneEls.length; i++) {
       const item = sceneEls[i];
       const cfg = item.cfg;
-
-      // Strict activation window: incoming scene MUST stay hidden for p < activeStart
-      // and outgoing scene MUST cull once p >= activeEnd (when next scene is 100% revealed).
       const isActive = p >= cfg.activeStart && p < cfg.activeEnd;
 
       if (!isActive) {
@@ -599,26 +865,26 @@
       }
 
       item.el.classList.add("is-active");
+      if (!SCREENSHOT_MODE) {
+        warmSceneIndex(cfg.index + 1);
+      }
 
-      // Incoming one-way 30-deg diagonal clip-path
       if (cfg.inTrans && p < cfg.inTrans.end) {
         const uIn = clamp(
           (p - cfg.inTrans.start) / (cfg.inTrans.end - cfg.inTrans.start),
           0,
           1
         );
-        item.el.style.clipPath = diagonalRevealClip(uIn);
+        item.el.style.clipPath = diagonalRevealClip(uIn, cfg.inTrans.dir);
         item.el.style.willChange = "clip-path";
       } else {
         item.el.style.clipPath = "none";
         item.el.style.willChange = "auto";
       }
 
-      // Normalized local scene progress t in [0, 1]
       const span = Math.max(0.001, Math.min(1, cfg.activeEnd) - cfg.activeStart);
       const localT = clamp((p - cfg.activeStart) / span, 0, 1);
 
-      // Outgoing transition progress (0 before outTrans.start, 0..1 during exit)
       let exitU = 0;
       if (cfg.outTrans && p > cfg.outTrans.start) {
         exitU = clamp(
@@ -628,29 +894,31 @@
         );
       }
 
-      // z-scene (opposing pointer sign vs foreground mid/near)
+      const mobilePan = isPortraitMobile ? cfg.mobileShiftX || 0 : 0;
+
+      // z-scene (opposing pointer sign vs foreground mid/near + mobile focal pan)
       const sm = cfg.sceneMotion;
       const sScale = reduced ? sm.s0 : lerp(sm.s0, sm.s1, localT);
-      const sTx = (reduced ? sm.x0 : lerp(sm.x0, sm.x1, localT)) - px * 0.5;
-      const sTy = (reduced ? sm.y0 : lerp(sm.y0, sm.y1, localT)) - py * 0.35;
+      const sTx = (reduced ? sm.x0 : lerp(sm.x0, sm.x1, localT)) - px * 0.5 + mobilePan;
+      const sTy = (reduced ? sm.y0 : lerp(sm.y0, sm.y1, localT)) - py * 0.35 + breathY * 0.4;
       applyLayerTransform(item.sceneImg, sTx, sTy, sScale, 0, true);
 
-      // z-mid (with asymmetric edge clamp)
+      // z-mid (with smooth C1 tanh soft-knee clamping)
       const mm = cfg.midMotion;
       const mScale = reduced ? mm.s0 : lerp(mm.s0, mm.s1, localT);
       const rawMx = (reduced ? mm.x0 : lerp(mm.x0, mm.x1, localT)) + (px * mm.ptrX) / 140;
-      const rawMy = (reduced ? mm.y0 : lerp(mm.y0, mm.y1, localT)) + (py * mm.ptrY) / 140;
-      const mClamped = clampEdge(rawMx, rawMy, mm.edges || {});
-      applyLayerTransform(item.midImg, mClamped.x, mClamped.y, mScale, 0, true);
+      const rawMy = (reduced ? mm.y0 : lerp(mm.y0, mm.y1, localT)) + (py * mm.ptrY) / 140 + breathY * 0.7;
+      const mClamped = softClampEdge(rawMx, rawMy, mm.edges || {}, 1.6);
+      applyLayerTransform(item.midImg, mClamped.x + mobilePan, mClamped.y, mScale, 0, true);
 
       // z-near (faster parallax + opposing pointer + optional exit optical defocus)
       const nm = cfg.nearMotion;
       const nScale = reduced ? nm.s0 : lerp(nm.s0, nm.s1, localT) + exitU * 0.08;
       const rawNx = (reduced ? nm.x0 : lerp(nm.x0, nm.x1, localT)) + (px * nm.ptrX) / 140;
-      const rawNy = (reduced ? nm.y0 : lerp(nm.y0, nm.y1, localT)) + (py * nm.ptrY) / 140;
-      const nClamped = clampEdge(rawNx, rawNy, nm.edges || {});
+      const rawNy = (reduced ? nm.y0 : lerp(nm.y0, nm.y1, localT)) + (py * nm.ptrY) / 140 + breathY;
+      const nClamped = softClampEdge(rawNx, rawNy, nm.edges || {}, 1.8);
       const nearBlur = nm.blurOut ? exitU * nm.blurOut : 0;
-      applyLayerTransform(item.nearImg, nClamped.x, nClamped.y, nScale, nearBlur, true);
+      applyLayerTransform(item.nearImg, nClamped.x + mobilePan, nClamped.y, nScale, nearBlur, true);
 
       // Scene 1 Z-sandwiched monumental cover title choreography
       if (cfg.index === 1 && coverTitleLayer) {
@@ -668,11 +936,9 @@
       updateCopyBeat(item.copyEl, cfg, p);
     }
 
-    // Scene 6: Full-Screen Edge-to-Edge Widescreen Video Finale
     updateScene6Video(p);
     syncAudioAndVideoLabels();
 
-    // Hide particle atmosphere once Scene 6 video fully takes over (video has native particles)
     if (atmosphereCanvas) {
       atmosphereCanvas.style.visibility = p >= VIDEO_TRANS.end ? "hidden" : "visible";
     }
@@ -680,8 +946,16 @@
     return transitionBoost;
   }
 
-  function updateAtmosphereQuietZones() {
-    if (!atmosphere) return;
+  // Recompute quietRects ONLY on resize or active beat/header state change (zero 60fps reflow!)
+  function syncQuietZonesIfChanged(force) {
+    let key = `${window.innerWidth}x${window.innerHeight}:${headerVisible ? 1 : 0}:`;
+    for (let i = 0; i < sceneEls.length; i++) {
+      const c = sceneEls[i].copyEl;
+      key += c && c.classList.contains("is-visible") ? "1" : "0";
+    }
+    if (!force && key === cachedQuietKey) return;
+    cachedQuietKey = key;
+
     const rects = [];
     const pad = 28;
     for (let i = 0; i < sceneEls.length; i++) {
@@ -701,7 +975,12 @@
       const hr = headerEl.getBoundingClientRect();
       rects.push({ x0: 0, y0: 0, x1: window.innerWidth, y1: hr.bottom + 14 });
     }
-    atmosphere.setQuietRects(rects);
+    cachedQuietRects = rects;
+
+    if (atmosphere) atmosphere.setQuietRects(cachedQuietRects);
+    if (uvPrism && typeof uvPrism.setQuietRects === "function") {
+      uvPrism.setQuietRects(cachedQuietRects);
+    }
   }
 
   // Deterministic QA Text Box Extractor (populates window.__QA_TEXT_BOXES__)
@@ -770,7 +1049,7 @@
         y0,
         x1,
         y1,
-        allowBusyBg: Boolean(isCoverBeat && isCoverTitle),
+        allowBusyBg: Boolean((isCoverBeat && isCoverTitle) || MOTHS_PARAM),
       });
     }
 
@@ -778,7 +1057,6 @@
     return boxes;
   }
 
-  // Wait for specific <img> tags strictly via complete && naturalWidth > 0 + load/error + timeout
   function waitForImages(imgs, timeoutMs) {
     return new Promise((resolve) => {
       const pending = imgs.filter((img) => img && !(img.complete && img.naturalWidth > 0));
@@ -892,36 +1170,16 @@
     });
   }
 
-  // Warm-decode offscreen 4K scenes and warm Scene 6 video metadata after Beat 0 boots
-  function warmOffscreenLayers() {
-    if (finaleVideoEl && finaleVideoEl.preload === "none") {
-      finaleVideoEl.preload = "metadata";
-    }
-    const offscreen = Array.from(
-      document.querySelectorAll("#scene-2 img, #scene-3 img, #scene-4 img, #scene-5 img")
-    );
-    let idx = 0;
-    function next() {
-      if (idx >= offscreen.length) return;
-      const img = offscreen[idx++];
-      if (typeof img.decode === "function") {
-        img.decode().catch(() => {}).finally(() => {
-          setTimeout(next, 40);
-        });
-      } else {
-        setTimeout(next, 40);
-      }
-    }
-    setTimeout(next, 250);
-  }
-
-  // Species Atlas Modal & Audio / Scene 6 Playback Controls Wiring
+  // Controls, Light Mode Trap, Finale Pill & Full-Bleed Species Atlas Wiring
   function wireControlsAndAtlas() {
     function openAtlasModal() {
       if (!atlasDialog || atlasDialog.open) return;
       if (finaleVideoEl && !finaleVideoEl.paused) finaleVideoEl.pause();
       atlasDialog.showModal();
-      if (atlasViewer) atlasViewer.start();
+      if (atlasViewer) {
+        atlasViewer.resize();
+        atlasViewer.start();
+      }
     }
 
     function closeDialog(dlg) {
@@ -936,8 +1194,25 @@
     if (brandHomeBtn) {
       brandHomeBtn.addEventListener("click", () => scrollToP(0, true));
     }
+    if (themeTrapBtn) {
+      themeTrapBtn.addEventListener("click", toggleLightModeTrap);
+    }
     if (openAtlasBtn) {
       openAtlasBtn.addEventListener("click", openAtlasModal);
+    }
+    if (finaleAtlasBtn) {
+      finaleAtlasBtn.addEventListener("click", openAtlasModal);
+    }
+    if (finaleReplayBtn) {
+      finaleReplayBtn.addEventListener("click", () => {
+        if (finaleVideoEl) {
+          userPausedFinaleVideo = false;
+          try {
+            finaleVideoEl.currentTime = 0;
+          } catch (_) {}
+        }
+        scrollToP(0, true);
+      });
     }
 
     if (videoPlayBtn && finaleVideoEl) {
@@ -957,13 +1232,12 @@
       siteSoundBtn.addEventListener("click", () => {
         if (siteAudio.paused || siteAudio.muted || userMutedAudio) {
           userMutedAudio = false;
-          siteAudio.muted = false;
-          siteAudio.play().catch(() => {});
+          startSiteAudioPlayback();
         } else {
           userMutedAudio = true;
           siteAudio.pause();
+          syncAudioAndVideoLabels();
         }
-        syncAudioAndVideoLabels();
       });
     }
 
@@ -980,7 +1254,7 @@
       });
     }
 
-    // Build interactive 8-species thumbnail strip
+    // Build interactive 8-species thumbnail dock
     if (atlasThumbs && window.JPSpecimenAtlasViewer) {
       const catalog = window.JPSpecimenAtlasViewer.getCatalog();
       atlasThumbs.innerHTML = "";
@@ -1016,7 +1290,10 @@
 
       function selectSpecimen(spec) {
         if (atlasNameEl) atlasNameEl.textContent = spec.name;
-        if (atlasLatinEl) atlasLatinEl.textContent = spec.latin;
+        if (atlasBgLatinEl) atlasBgLatinEl.textContent = spec.latin;
+        if (atlasLatinEl) {
+          atlasLatinEl.textContent = spec.span ? `${spec.latin}, ${spec.span}` : spec.latin;
+        }
         if (atlasDescEl) atlasDescEl.textContent = spec.desc;
         for (const b of atlasThumbs.querySelectorAll(".atlas-thumb-btn")) {
           b.setAttribute("aria-checked", b.dataset.specimenId === spec.id ? "true" : "false");
@@ -1042,7 +1319,7 @@
     }
   }
 
-  // Pointer parallax & click-to-flash smear bursts
+  // Pointer parallax, UV Flash-Loupe, Moth Shooing & Xenon Strobe Pop
   function wireInputs() {
     window.addEventListener(
       "scroll",
@@ -1055,8 +1332,17 @@
 
     window.addEventListener("resize", () => {
       if (atmosphere) atmosphere.resize();
+      if (uvPrism && typeof uvPrism.resize === "function") uvPrism.resize();
+      if (mothSwarm) {
+        if (typeof mothSwarm.resize === "function") mothSwarm.resize();
+        if (typeof mothSwarm.setSwitchRect === "function") {
+          mothSwarm.setSwitchRect(getSwitchRect());
+        }
+      }
+      if (atlasViewer && atlasDialog && atlasDialog.open) atlasViewer.resize();
+      syncQuietZonesIfChanged(true);
       if (SCREENSHOT_MODE) {
-        renderStageAtP(currentP);
+        renderStageAtP(currentP, 0);
         if (atmosphere) atmosphere.render(0, 0.016);
       }
     });
@@ -1064,9 +1350,29 @@
     window.addEventListener(
       "pointermove",
       (e) => {
+        const vw = Math.max(1, window.innerWidth);
+        const vh = Math.max(1, window.innerHeight);
+        const vx = (e.clientX - lastPtrClientX) / vw;
+        const vy = (e.clientY - lastPtrClientY) / vh;
+        lastPtrClientX = e.clientX;
+        lastPtrClientY = e.clientY;
+        ptrVelX = vx;
+        ptrVelY = vy;
+
+        const norm01X = e.clientX / vw;
+        const norm01Y = e.clientY / vh;
+
+        if (mothSwarm && typeof mothSwarm.setPointer === "function") {
+          mothSwarm.setPointer(norm01X, norm01Y, e.clientX, e.clientY, vx * vw, vy * vh);
+        }
+
         if (coarsePointerMedia.matches || isReducedMotion() || SCREENSHOT_MODE) return;
-        targetPtrX = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
-        targetPtrY = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
+        targetPtrX = norm01X * 2 - 1;
+        targetPtrY = norm01Y * 2 - 1;
+
+        if (uvPrism && typeof uvPrism.setPointer === "function") {
+          uvPrism.setPointer(norm01X, norm01Y, vx, vy);
+        }
       },
       { passive: true }
     );
@@ -1074,24 +1380,27 @@
     window.addEventListener("pointerleave", () => {
       targetPtrX = 0;
       targetPtrY = 0;
+      if (uvPrism && typeof uvPrism.clearPointer === "function") uvPrism.clearPointer();
+      if (mothSwarm && typeof mothSwarm.clearPointer === "function") mothSwarm.clearPointer();
     });
 
-    // Click open stage to trigger 30-degree prismatic flash smear burst (Scenes 1-5)
+    // Click open stage to trigger 30-degree Xenon Strobe Pop + chromatic flash burst
     document.addEventListener("click", (e) => {
-      if (SCREENSHOT_MODE || isReducedMotion() || currentP >= VIDEO_TRANS.start) return;
+      if (SCREENSHOT_MODE || isReducedMotion()) return;
       if (
         e.target.closest(
-          "button, a, input, label, dialog, .story-beat, .site-header, .stage-controls"
+          "button, a, input, label, dialog, .story-beat, .site-header, .stage-controls, .finale-pill, .theme-trap-anchor"
         )
       ) {
         return;
       }
-      if (atmosphere) {
-        atmosphere.triggerFlashBurst(
-          e.clientX / Math.max(1, window.innerWidth),
-          e.clientY / Math.max(1, window.innerHeight),
-          1.0
-        );
+      const nx = e.clientX / Math.max(1, window.innerWidth);
+      const ny = e.clientY / Math.max(1, window.innerHeight);
+      if (uvPrism && typeof uvPrism.triggerStrobe === "function") {
+        uvPrism.triggerStrobe(nx, ny, 1.0);
+      }
+      if (atmosphere && currentP < VIDEO_TRANS.start) {
+        atmosphere.triggerFlashBurst(nx, ny, 1.0);
       }
     });
   }
@@ -1122,10 +1431,15 @@
       prevP = currentP;
       smoothVelocity += (instVel - smoothVelocity) * Math.min(1, dt * 10);
 
-      const transitionBoost = renderStageAtP(currentP);
+      const { subKick, airHat } = sampleAudioBands(dt);
+      const audioTime =
+        siteAudio && !siteAudio.paused && !siteAudio.muted ? siteAudio.currentTime : -1;
+
+      const transitionBoost = renderStageAtP(currentP, elapsedSec);
+      syncQuietZonesIfChanged(false);
 
       if (atmosphere && currentP < VIDEO_TRANS.end) {
-        updateAtmosphereQuietZones();
+        atmosphere.setAudioLevels(subKick, airHat, audioTime);
         atmosphere.setMotionState({
           p: currentP,
           velocity: smoothVelocity,
@@ -1135,6 +1449,15 @@
           reducedMotion: reduced,
         });
         atmosphere.render(elapsedSec, dt);
+      }
+
+      if (uvPrism) {
+        if (typeof uvPrism.setAudioLevels === "function") {
+          uvPrism.setAudioLevels(subKick, airHat);
+        }
+        if (typeof uvPrism.render === "function") {
+          uvPrism.render(elapsedSec, dt);
+        }
       }
 
       requestAnimationFrame(tick);
@@ -1159,7 +1482,15 @@
     }
 
     if (SCREENSHOT_MODE) {
-      const transitionBoost = renderStageAtP(currentP);
+      if (MOTHS_PARAM) {
+        lightTrapActive = true;
+        document.body.classList.add("light-trap");
+        applyMothCoveredState(true);
+      }
+
+      const transitionBoost = renderStageAtP(currentP, 0);
+      syncQuietZonesIfChanged(true);
+
       if (atmosphere && currentP < VIDEO_TRANS.end) {
         atmosphere.setMotionState({
           p: currentP,
@@ -1172,7 +1503,6 @@
         atmosphere.render(0, 0.016);
       }
 
-      // Wait for visible scene images + fonts first so Playwright's networkidle settles cleanly
       const visibleImgs = Array.from(document.querySelectorAll(".scene.is-active img"));
       await waitForImages(visibleImgs, 12000);
 
@@ -1180,7 +1510,18 @@
         await document.fonts.ready;
       }
 
-      // In Scene 6, wait briefly for Playwright networkidle (500ms quiet window) before streaming MP4
+      if (MOTHS_PARAM && mothSwarm) {
+        const swRect = getSwitchRect();
+        if (typeof mothSwarm.setSwitchRect === "function") {
+          mothSwarm.setSwitchRect(swRect);
+        }
+        if (typeof mothSwarm.setStaticSnapshot === "function") {
+          await mothSwarm.setStaticSnapshot(true, swRect);
+        } else if (typeof mothSwarm.activate === "function") {
+          mothSwarm.activate(swRect);
+        }
+      }
+
       if (currentP >= VIDEO_TRANS.start && finaleVideoEl) {
         await new Promise((r) => setTimeout(r, 650));
         await prepareVideoForScreenshot(finaleVideoEl, 4.7, 9000);
@@ -1190,10 +1531,14 @@
         requestAnimationFrame(() => requestAnimationFrame(r))
       );
 
-      renderStageAtP(currentP);
-      updateAtmosphereQuietZones();
+      renderStageAtP(currentP, 0);
+      syncQuietZonesIfChanged(true);
       if (atmosphere && currentP < VIDEO_TRANS.end) {
         atmosphere.render(0, 0.016);
+      }
+      if (UV_PREVIEW_PARAM && uvPrism) {
+        if (typeof uvPrism.setPointer === "function") uvPrism.setPointer(0.64, 0.56, 0.01, -0.005);
+        if (typeof uvPrism.render === "function") uvPrism.render(1.2, 0.016);
       }
       collectQATextBoxes(currentP);
       document.body.id = "screenshot-ready";
@@ -1201,14 +1546,16 @@
     }
 
     // Normal interactive boot: render Frame 0 immediately, gate loader strictly on Beat-0 images
-    renderStageAtP(currentP);
+    renderStageAtP(currentP, 0);
+    syncQuietZonesIfChanged(true);
     if (atmosphere) atmosphere.render(0, 0.016);
 
     const beat0Imgs = Array.from(document.querySelectorAll("#scene-1 img"));
     await waitForImages(beat0Imgs, 4500);
     if (loaderEl) loaderEl.classList.add("is-ready");
 
-    warmOffscreenLayers();
+    warmSceneIndex(2);
+    if (mothSwarm && typeof mothSwarm.preload === "function") mothSwarm.preload();
     startRenderLoop();
   }
 

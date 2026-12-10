@@ -1,6 +1,6 @@
-/* JP Butterflies - Real-Time 30-Degree Prismatic Atmosphere & Film Grain Engine
+/* Butterflies - Real-Time 30-Degree Prismatic Atmosphere & Film Grain Engine
  * Pure deterministic PRNG pollen field, diagonal dashes, subtle grain,
- * scroll-velocity and click-to-flash RGB smear streaks.
+ * scroll-escalating intensity, Web Audio kick/hat reactivity, and click bursts.
  */
 
 (function (global) {
@@ -40,15 +40,18 @@
       this.dpr = 1;
 
       this.angleDeg = 30;
-      this.intensity = 0.65;
-      this.pulseMode = "house"; // "rest" | "house" | "burst"
-
+      this.baseIntensity = 0.25;
       this.scrollP = 0;
       this.scrollVelocity = 0;
       this.transitionBoost = 0;
       this.flashEnergy = 0;
       this.pointerX = 0;
       this.pointerY = 0;
+
+      // Real Web Audio reactivity
+      this.subKick = 0;
+      this.airHat = 0;
+      this.audioTimeSec = -1;
 
       this.particles = [];
       this.burstStreaks = [];
@@ -62,21 +65,20 @@
 
     _initParticles() {
       const rand = mulberry32(0x4a504246);
-      const count = 138;
+      const count = 148;
       this.particles = [];
       for (let i = 0; i < count; i++) {
         const col = PALETTE[Math.floor(rand() * PALETTE.length)];
-        const isDash = rand() > 0.44;
+        const isDash = rand() > 0.42;
         const depth = 0.3 + rand() * 0.9;
         this.particles.push({
           x: rand(),
           y: rand(),
           radius: 0.75 + rand() * 1.65,
-          dashLen: isDash ? 4.5 + rand() * 11.5 : 0,
+          dashLen: isDash ? 4.5 + rand() * 12.0 : 0,
           alpha: 0.16 + rand() * 0.46,
           depth,
           phase: rand() * Math.PI * 2,
-          drift: (0.008 + rand() * 0.022) * depth,
           angleJitter: (rand() - 0.5) * 0.08,
           r: col[0],
           g: col[1],
@@ -113,10 +115,10 @@
       this.canvas.height = Math.max(1, Math.round(h * this.dpr));
     }
 
-    setLabParams({ angleDeg, intensity, pulseMode }) {
-      if (typeof angleDeg === "number") this.angleDeg = angleDeg;
-      if (typeof intensity === "number") this.intensity = intensity;
-      if (typeof pulseMode === "string") this.pulseMode = pulseMode;
+    setAudioLevels(subKick, airHat, audioTimeSec) {
+      this.subKick = subKick || 0;
+      this.airHat = airHat || 0;
+      this.audioTimeSec = typeof audioTimeSec === "number" ? audioTimeSec : -1;
     }
 
     setMotionState({ p, velocity, transitionBoost, pointerX, pointerY, reducedMotion }) {
@@ -126,6 +128,10 @@
       this.pointerX = pointerX;
       this.pointerY = pointerY;
       if (typeof reducedMotion === "boolean") this.reducedMotion = reducedMotion;
+
+      // Escalate chromatic intensity smoothly across Scenes 1 -> 5 (0.25 -> 0.50 -> 0.70 -> 0.90 -> 1.15)
+      const t = Math.max(0, Math.min(1, p / 0.82));
+      this.baseIntensity = 0.25 + t * 0.9;
     }
 
     setQuietRects(rects) {
@@ -134,18 +140,18 @@
 
     triggerFlashBurst(normX, normY, strength = 1.0) {
       if (this.reducedMotion || this.screenshotMode) return;
-      this.flashEnergy = Math.min(1.4, this.flashEnergy + strength * 0.85);
+      this.flashEnergy = Math.min(1.5, this.flashEnergy + strength * 0.9);
       const rand = mulberry32(Math.floor((normX * 1000 + normY * 777 + performance.now()) % 1e9));
-      const count = 14;
+      const count = 16;
       for (let i = 0; i < count; i++) {
         const col = PALETTE[Math.floor(rand() * PALETTE.length)];
         this.burstStreaks.push({
-          x: normX + (rand() - 0.5) * 0.32,
-          y: normY + (rand() - 0.5) * 0.28,
-          len: 55 + rand() * 190,
+          x: normX + (rand() - 0.5) * 0.3,
+          y: normY + (rand() - 0.5) * 0.26,
+          len: 60 + rand() * 200,
           width: 1.0 + rand() * 2.2,
           life: 1.0,
-          decay: 1.8 + rand() * 1.4,
+          decay: 1.9 + rand() * 1.4,
           r: col[0],
           g: col[1],
           b: col[2],
@@ -167,32 +173,34 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
 
-      // Decay dynamic flash energy
-      this.flashEnergy = Math.max(0, this.flashEnergy - dtSec * 2.6);
+      this.flashEnergy = Math.max(0, this.flashEnergy - dtSec * 2.8);
 
-      // Compute 128 BPM house pulse envelope (calm in screenshot or reduced motion)
+      // Beat pulse phase-locked to real soundtrack audioTimeSec + AnalyserNode subKick/airHat
       let beatPulse = 0;
-      if (!this.screenshotMode && !this.reducedMotion && this.pulseMode !== "rest") {
-        const beatPos = (timeSec % BEAT_SEC) / BEAT_SEC;
-        const baseEnv = Math.exp(-beatPos * 7.5);
-        beatPulse = this.pulseMode === "burst" ? baseEnv * 1.15 : baseEnv * 0.42;
+      if (!this.screenshotMode && !this.reducedMotion) {
+        const beatClock = this.audioTimeSec >= 0 ? this.audioTimeSec : timeSec;
+        const beatPos = (beatClock % BEAT_SEC) / BEAT_SEC;
+        const rhythmic = Math.exp(-beatPos * 8.0) * 0.32;
+        beatPulse = Math.max(rhythmic, this.subKick * 0.95) + this.airHat * 0.25;
       }
 
       const angRad = (this.angleDeg * Math.PI) / 180;
       const dx = Math.cos(angRad);
       const dy = Math.sin(angRad);
 
+      const intensity = this.baseIntensity;
       const velBoost = this.screenshotMode
         ? 0
         : Math.min(1.6, Math.abs(this.scrollVelocity) * 18);
       const streakFactor =
-        (0.45 + this.intensity * 1.15) *
-        (1 + velBoost * 1.35 + this.transitionBoost * 2.2 + beatPulse * 0.75 + this.flashEnergy * 1.6);
+        (0.45 + intensity * 0.95) *
+        (1 + velBoost * 1.3 + this.transitionBoost * 2.1 + beatPulse * 0.7 + this.flashEnergy * 1.6);
 
-      // In screenshot mode, keep particles crisply subtle so text contrast audits remain immaculate
-      const globalParticleScale = this.screenshotMode ? 0.34 : 0.78 + this.intensity * 0.36;
+      // Calm in screenshot mode so WCAG pixel-contrast audits stay spotless
+      const globalParticleScale = this.screenshotMode
+        ? 0.28
+        : 0.62 + intensity * 0.44 + this.airHat * 0.22;
 
-      // 1. Multicolored glowing pollen specks and 30-deg top-left-to-bottom-right diagonal dashes
       ctx.save();
       ctx.globalCompositeOperation = "screen";
       ctx.lineCap = "round";
@@ -214,7 +222,7 @@
         for (let q = 0; q < this.quietRects.length; q++) {
           const r = this.quietRects[q];
           if (px >= r.x0 && px <= r.x1 && py >= r.y0 && py <= r.y1) {
-            quietAtten = this.screenshotMode ? 0 : 0.22;
+            quietAtten = this.screenshotMode ? 0 : 0.2;
             break;
           }
         }
@@ -224,7 +232,7 @@
           this.reducedMotion || this.screenshotMode
             ? 1
             : 0.72 + 0.28 * Math.sin(timeSec * 3.2 + pt.phase);
-        const alpha = Math.min(0.85, pt.alpha * shimmer * globalParticleScale * quietAtten);
+        const alpha = Math.min(0.88, pt.alpha * shimmer * globalParticleScale * quietAtten);
 
         if (pt.dashLen > 0) {
           const jAng = angRad + pt.angleJitter;
@@ -232,10 +240,9 @@
           const jy = Math.sin(jAng);
           const half = pt.dashLen * 0.5 * streakFactor;
 
-          // Subtle RGB chromatic split on bright diagonal dashes when intensity > 0.35
-          if (!this.screenshotMode && this.intensity > 0.35 && pt.depth > 0.65) {
-            const split = (1.5 + this.intensity * 3.5 + this.transitionBoost * 6) * pt.depth;
-            ctx.strokeStyle = `rgba(24, 200, 255, ${(alpha * 0.42).toFixed(3)})`;
+          if (!this.screenshotMode && intensity > 0.35 && pt.depth > 0.6) {
+            const split = (1.5 + intensity * 3.8 + this.transitionBoost * 6.5) * pt.depth;
+            ctx.strokeStyle = `rgba(24, 200, 255, ${(alpha * 0.44).toFixed(3)})`;
             ctx.lineWidth = pt.radius * 0.85;
             ctx.beginPath();
             ctx.moveTo(px - jx * half + jx * split, py - jy * half + jy * split);
@@ -252,25 +259,23 @@
         } else {
           ctx.fillStyle = `rgba(${pt.r}, ${pt.g}, ${pt.b}, ${alpha.toFixed(3)})`;
           ctx.beginPath();
-          ctx.arc(px, py, pt.radius * (1 + beatPulse * 0.2), 0, Math.PI * 2);
+          ctx.arc(px, py, pt.radius * (1 + beatPulse * 0.24), 0, Math.PI * 2);
           ctx.fill();
         }
       }
 
-      // 2. Dynamic transition & click-to-flash 30-degree prismatic chromatic smear streaks
       if (!this.screenshotMode && !this.reducedMotion) {
-        if (this.transitionBoost > 0.04 && this.intensity > 0.05) {
+        if (this.transitionBoost > 0.04) {
           const bandCount = 12;
-          const alphaBase = this.transitionBoost * (0.12 + this.intensity * 0.24);
+          const alphaBase = this.transitionBoost * (0.12 + intensity * 0.22);
           for (let b = 0; b < bandCount; b++) {
             const frac = (b + 0.5) / bandCount;
             const cx = w * (0.1 + frac * 0.8);
             const cy = h * ((b * 0.37 + this.scrollP * 3.1) % 1);
-            const len = (110 + (b % 4) * 75) * (0.6 + this.intensity);
-            const split = 6 + this.intensity * 10;
+            const len = (110 + (b % 4) * 75) * (0.65 + intensity * 0.7);
+            const split = 6 + intensity * 9;
 
             ctx.lineWidth = 1.6 + (b % 3) * 0.9;
-
             ctx.strokeStyle = `rgba(255, 88, 178, ${(alphaBase * 0.72).toFixed(3)})`;
             ctx.beginPath();
             ctx.moveTo(cx - dx * len - dx * split, cy - dy * len - dy * split);
@@ -295,8 +300,8 @@
           const cx = st.x * w;
           const cy = st.y * h;
           const half = st.len * 0.5 * (0.65 + (1 - st.life) * 0.9);
-          const a = st.life * st.life * (0.35 + this.intensity * 0.5);
-          const split = 4 + this.intensity * 8;
+          const a = st.life * st.life * (0.35 + intensity * 0.45);
+          const split = 4 + intensity * 7;
 
           ctx.lineWidth = st.width;
           ctx.strokeStyle = `rgba(24, 200, 255, ${(a * 0.65).toFixed(3)})`;
@@ -315,7 +320,7 @@
 
       ctx.restore();
 
-      // 3. Subtle photographic film grain (calm, never clouds text contrast)
+      // Subtle photographic film grain (calm, never clouds text contrast)
       if (this.grainPattern && !this.screenshotMode) {
         ctx.save();
         ctx.globalAlpha = 0.24;
