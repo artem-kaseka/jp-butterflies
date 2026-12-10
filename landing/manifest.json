@@ -1,0 +1,356 @@
+{
+  "project": "jp-butterflies-landing",
+  "canvas": {
+    "width": 3840,
+    "height": 2160,
+    "aspectRatio": "16:9",
+    "groundHex": "#050608",
+    "inkHex": "#f2f4f7",
+    "accentHex": "#18c8ff"
+  },
+  "styleAnchor": "Harsh direct-flash 35mm macro night photography on a deep pitch-dark nocturnal void (#050608), electric iridescent butterfly and moth wings lit with crisp strobe flash, subtle 30-degree top-left-to-bottom-right chromatic RGB edge dispersion, fine multicolored glowing pollen specks, dark rain-wet nocturnal botanical silhouettes, and subtle analog film grain.",
+  "scenes": [
+    {
+      "id": "scene-1",
+      "slug": "cover",
+      "title": "Opening Full-Bleed Nocturnal Cover",
+      "layout": "centered-cover-z-sandwich",
+      "layers": {
+        "scene": {
+          "path": "assets/layers/s1-scene.webp",
+          "width": 3840,
+          "height": 2160,
+          "type": "opaque",
+          "parallaxSpeed": 1.0,
+          "pointerSign": -1
+        },
+        "mid": {
+          "path": "assets/layers/s1-mid.webp",
+          "width": 3840,
+          "height": 2160,
+          "type": "rgba",
+          "anchoredBorders": ["left", "bottom"],
+          "visibleBoundsPct": { "x0": 0.0, "x1": 36.93, "y0": 50.51, "y1": 100.0 },
+          "parallaxSpeed": 1.65,
+          "pointerSign": 0.6,
+          "notes": "Wet fern fronds and blazing orange Monarch grounded in bottom-left; clamp +tx and -ty inward travel so left/bottom borders stay offscreen."
+        },
+        "near": {
+          "path": "assets/layers/s1-near.webp",
+          "width": 3840,
+          "height": 2160,
+          "type": "rgba",
+          "anchoredBorders": ["bottom"],
+          "visibleBoundsPct": { "x0": 30.52, "x1": 71.93, "y0": 51.53, "y1": 100.0 },
+          "parallaxSpeed": 2.6,
+          "pointerSign": 1.4,
+          "notes": "Monumental Z-sandwich cover occluder: giant iridescent Morpho wingtip rising from bottom-center (peak at y=51.5%). Place giant JP BUTTERFLIES cover title in Z-order BETWEEN s1-mid (behind) and s1-near (in front) so the crisp wingtip partially tucks over the lower edge of the letters while keeping >75% of every letter legible."
+        }
+      },
+      "copyPocket": {
+        "alignment": "center",
+        "safeRectPct": { "x0": 8, "y0": 18, "x1": 92, "y1": 50 },
+        "lastLineMaxYPct": { "1440x900": 52, "1366x768": 50 },
+        "verifiedContrast": { "medianRatio": 18.51, "p95Ratio": 18.09, "ink": "#f2f4f7" },
+        "zOrderNote": "Cover title sits inside the shared 16:9 stage between s1-mid and s1-near; keep top header hidden at p = 0."
+      },
+      "focalSightline": {
+        "subject": "Iridescent blue Morpho menelaus hovering above rain-wet tropical leaves",
+        "regionPct": { "x0": 49, "y0": 38, "x1": 81, "y1": 84 }
+      }
+    },
+    {
+      "id": "scene-2",
+      "slug": "morpho-scales",
+      "title": "Macro Morpho Iridescence & Wing Scales",
+      "layout": "left-copy-right-hero",
+      "layers": {
+        "scene": {
+          "path": "assets/layers/s2-scene.webp",
+          "width": 3840,
+          "height": 2160,
+          "type": "opaque",
+          "parallaxSpeed": 1.0,
+          "pointerSign": -1
+        },
+        "mid": {
+          "path": "assets/layers/s2-mid.webp",
+          "width": 3840,
+          "height": 2160,
+          "type": "rgba",
+          "anchoredBorders": ["bottom"],
+          "visibleBoundsPct": { "x0": 47.99, "x1": 97.86, "y0": 72.5, "y1": 100.0 },
+          "parallaxSpeed": 1.7,
+          "pointerSign": 0.7,
+          "notes": "Glistening rain-wet monstera & fern foliage grounded along lower-right (y >= 72.5%) cleanly beneath the hero Morpho; clamp -ty inward travel."
+        },
+        "near": {
+          "path": "assets/layers/s2-near.webp",
+          "width": 3840,
+          "height": 2160,
+          "type": "rgba",
+          "anchoredBorders": ["right", "top"],
+          "visibleBoundsPct": { "x0": 81.43, "x1": 100.0, "y0": 0.0, "y1": 59.35 },
+          "parallaxSpeed": 2.5,
+          "pointerSign": 1.3,
+          "notes": "Near-lens palm fronds and partial sapphire Morpho wingtip anchored strictly along far-right/top-right border (x >= 81.4%); clamp -tx and +ty inward travel."
+        }
+      },
+      "copyPocket": {
+        "alignment": "left",
+        "safeRectPct": { "x0": 6, "y0": 20, "x1": 42, "y1": 70 },
+        "lastLineMaxYPct": { "1440x900": 68, "1366x768": 66 },
+        "verifiedContrast": { "medianRatio": 18.5, "p95Ratio": 18.28, "lumaStd": 0.0004, "ink": "#f2f4f7" }
+      },
+      "focalSightline": {
+        "subject": "Monumental tack-sharp macro Morpho menelaus banking at 3/4 diagonal angle",
+        "regionPct": { "x0": 46, "y0": 12, "x1": 92, "y1": 86 }
+      }
+    },
+    {
+      "id": "scene-3",
+      "slug": "chromatic-trio",
+      "title": "Nocturnal Chromatic Trio - Monarch, Luna & Sunset Moths",
+      "layout": "right-copy-left-hero",
+      "layers": {
+        "scene": {
+          "path": "assets/layers/s3-scene.webp",
+          "width": 3840,
+          "height": 2160,
+          "type": "opaque",
+          "parallaxSpeed": 1.0,
+          "pointerSign": -1
+        },
+        "mid": {
+          "path": "assets/layers/s3-mid.webp",
+          "width": 3840,
+          "height": 2160,
+          "type": "rgba",
+          "anchoredBorders": ["right", "bottom"],
+          "visibleBoundsPct": { "x0": 75.18, "x1": 100.0, "y0": 67.13, "y1": 100.0 },
+          "parallaxSpeed": 1.65,
+          "pointerSign": 0.7,
+          "notes": "Ivory Giant Leopard moth perched on wet branch grounded strictly in bottom-right (x >= 75.2%, y >= 67.1%), sitting cleanly below the right copy pocket; clamp -tx and -ty inward travel."
+        },
+        "near": {
+          "path": "assets/layers/s3-near.webp",
+          "width": 3840,
+          "height": 2160,
+          "type": "rgba",
+          "anchoredBorders": ["left", "top"],
+          "visibleBoundsPct": { "x0": 0.0, "x1": 18.1, "y0": 0.0, "y1": 28.33 },
+          "parallaxSpeed": 2.4,
+          "pointerSign": 1.3,
+          "notes": "Rain-wet emerald fern frond framing extreme top-left corner (x <= 18.1%, y <= 28.3%) cleanly above the Luna moth; clamp +tx and +ty inward travel."
+        }
+      },
+      "copyPocket": {
+        "alignment": "right",
+        "safeRectPct": { "x0": 56, "y0": 20, "x1": 92, "y1": 62 },
+        "lastLineMaxYPct": { "1440x900": 62, "1366x768": 60 },
+        "verifiedContrast": { "medianRatio": 18.53, "p95Ratio": 18.42, "lumaStd": 0.0001, "ink": "#f2f4f7" },
+        "clearanceNote": "Keep last line strictly above y = 62% on 1440x900 and y = 60% on 1366x768 so it clears the Giant Leopard moth on s3-mid (y >= 67.1%) with generous breathing room."
+      },
+      "focalSightline": {
+        "subject": "Actias luna moth (upper-left), Madagascan Sunset moth (mid-left), blazing Monarch (lower-left)",
+        "regionPct": { "x0": 8, "y0": 12, "x1": 52, "y1": 90 }
+      }
+    },
+    {
+      "id": "scene-4",
+      "slug": "prismatic-flight",
+      "title": "Prismatic Diagonal Motion & Swarm in Flight",
+      "layout": "left-copy-lab-diagonal-swarm",
+      "layers": {
+        "scene": {
+          "path": "assets/layers/s4-scene.webp",
+          "width": 3840,
+          "height": 2160,
+          "type": "opaque",
+          "parallaxSpeed": 1.0,
+          "pointerSign": -1
+        },
+        "mid": {
+          "path": "assets/layers/s4-mid.webp",
+          "width": 3840,
+          "height": 2160,
+          "type": "rgba",
+          "anchoredBorders": ["right", "bottom"],
+          "visibleBoundsPct": { "x0": 66.88, "x1": 100.0, "y0": 64.07, "y1": 100.0 },
+          "parallaxSpeed": 1.75,
+          "pointerSign": 0.8,
+          "notes": "Golden Tiger Swallowtail and Rosy Maple moth surging in lower-right (x >= 66.9%, y >= 64.1%); clamp -tx and -ty inward travel."
+        },
+        "near": {
+          "path": "assets/layers/s4-near.webp",
+          "width": 3840,
+          "height": 2160,
+          "type": "rgba",
+          "anchoredBorders": ["right", "top", "bottom"],
+          "visibleBoundsPct": { "x0": 79.14, "x1": 100.0, "y0": 0.0, "y1": 100.0 },
+          "parallaxSpeed": 2.65,
+          "pointerSign": 1.4,
+          "notes": "Giant motion-swept Morpho wingtip in bottom-right + glossy leaf tip in extreme top-right (x >= 79.1%); clamp -tx inward travel."
+        }
+      },
+      "copyPocket": {
+        "alignment": "left",
+        "safeRectPct": { "x0": 6, "y0": 16, "x1": 36, "y1": 76 },
+        "lastLineMaxYPct": { "1440x900": 76, "1366x768": 74 },
+        "verifiedContrast": { "medianRatio": 18.53, "p95Ratio": 18.27, "lumaStd": 0.0004, "ink": "#f2f4f7" },
+        "clearanceNote": "Fits headline, 1-2 short sentences, and Scene 4 inline Prismatic Lab controls cleanly in x: 6%..36% without touching the lower-center Monarch wingtip at x: 38%, y: 68%."
+      },
+      "focalSightline": {
+        "subject": "5-species diagonal kinetic flight stream ascending from lower-center to upper-right",
+        "regionPct": { "x0": 38, "y0": 8, "x1": 93, "y1": 94 }
+      }
+    },
+    {
+      "id": "scene-5",
+      "slug": "nocturnal-finale",
+      "title": "Full-Screen Finale - Lush Diagonal Nocturnal Cluster",
+      "layout": "centered-upper-copy-bottom-constellation",
+      "layers": {
+        "scene": {
+          "path": "assets/layers/s5-scene.webp",
+          "width": 3840,
+          "height": 2160,
+          "type": "opaque",
+          "parallaxSpeed": 1.0,
+          "pointerSign": -1
+        },
+        "mid": {
+          "path": "assets/layers/s5-mid.webp",
+          "width": 3840,
+          "height": 2160,
+          "type": "rgba",
+          "anchoredBorders": ["left", "right", "bottom"],
+          "visibleBoundsPct": { "x0": 0.0, "x1": 100.0, "y0": 54.77, "y1": 100.0 },
+          "parallaxSpeed": 1.7,
+          "pointerSign": 0.7,
+          "notes": "Lush lower crescent of Monarch (left), Morpho (center-low), Luna moth (right), and wet ferns anchored across the bottom edge; center dip stays below y=62%, outer peaks at y=54.8%; clamp -ty inward travel."
+        },
+        "near": {
+          "path": "assets/layers/s5-near.webp",
+          "width": 3840,
+          "height": 2160,
+          "type": "rgba",
+          "anchoredBorders": ["left", "right", "bottom"],
+          "visibleBoundsPct": { "x0": 0.0, "x1": 100.0, "y0": 58.47, "y1": 100.0 },
+          "parallaxSpeed": 2.6,
+          "pointerSign": 1.4,
+          "notes": "Symmetrical lower-corner fern & iridescent Morpho/Monarch wingtip aperture (x: 0..25% and 75..100%, y >= 58.5%), leaving entire center 50% and upper 58% open; clamp -ty inward travel."
+        }
+      },
+      "copyPocket": {
+        "alignment": "center",
+        "safeRectPct": { "x0": 20, "y0": 14, "x1": 80, "y1": 52 },
+        "lastLineMaxYPct": { "1440x900": 54, "1366x768": 52 },
+        "verifiedContrast": { "medianRatio": 18.54, "p95Ratio": 18.36, "lumaStd": 0.0005, "ink": "#f2f4f7" },
+        "clearanceNote": "Keep finale headline, closing copy, and primary CTA button strictly above y = 52% on 1366x768 so every button clears the lower butterfly constellation cleanly."
+      },
+      "focalSightline": {
+        "subject": "Grand multi-species flash-lit butterfly & moth constellation across glistening nocturnal leaves",
+        "regionPct": { "x0": 0, "y0": 55, "x1": 100, "y1": 100 }
+      }
+    }
+  ],
+  "specimens": [
+    {
+      "id": "morpho_a",
+      "name": "Blue Morpho (Dorsal)",
+      "scientificName": "Morpho menelaus",
+      "path": "assets/specimens/morpho_a.webp",
+      "width": 1024,
+      "height": 1024,
+      "accentHex": "#18c8ff",
+      "region": "Neotropical Rainforest",
+      "wingspanMm": "120-150 mm",
+      "note": "Structural photonic scales diffract direct strobe flash into electric cyan without blue pigment."
+    },
+    {
+      "id": "morpho_b",
+      "name": "Blue Morpho (Banked)",
+      "scientificName": "Morpho menelaus",
+      "path": "assets/specimens/morpho_b.webp",
+      "width": 1024,
+      "height": 1024,
+      "accentHex": "#38bdf8",
+      "region": "Amazon Basin",
+      "wingspanMm": "120-150 mm",
+      "note": "Angled forewings shift from sapphire to metallic turquoise across each wingbeat."
+    },
+    {
+      "id": "monarch",
+      "name": "Monarch Butterfly",
+      "scientificName": "Danaus plexippus",
+      "path": "assets/specimens/monarch.webp",
+      "width": 1024,
+      "height": 1024,
+      "accentHex": "#ff6b1a",
+      "region": "North & Central America",
+      "wingspanMm": "89-102 mm",
+      "note": "High-contrast burnt-orange membranes laced with jet-black veins and white marginal spots."
+    },
+    {
+      "id": "luna_moth",
+      "name": "Luna Moth",
+      "scientificName": "Actias luna",
+      "path": "assets/specimens/luna_moth.webp",
+      "width": 1024,
+      "height": 1024,
+      "accentHex": "#a3e635",
+      "region": "Eastern Temperate Forests",
+      "wingspanMm": "114-178 mm",
+      "note": "Acid-lime hindwings taper into long twisted tails that deflect nocturnal echolocation."
+    },
+    {
+      "id": "sunset_moth",
+      "name": "Madagascan Sunset Moth",
+      "scientificName": "Chrysiridia rhipheus",
+      "path": "assets/specimens/sunset_moth.webp",
+      "width": 1024,
+      "height": 1024,
+      "accentHex": "#f43f5e",
+      "region": "Madagascar",
+      "wingspanMm": "70-90 mm",
+      "note": "Curved multilayer scales produce full-spectrum emerald, gold, crimson, and violet iridescence."
+    },
+    {
+      "id": "pale_moth",
+      "name": "Giant Leopard Moth",
+      "scientificName": "Hypercompe scribonia",
+      "path": "assets/specimens/pale_moth.webp",
+      "width": 1024,
+      "height": 1024,
+      "accentHex": "#e2e8f0",
+      "region": "Eastern North America",
+      "wingspanMm": "57-91 mm",
+      "note": "Porcelain-white forewings stamped with crisp hollow indigo-black rings under strobe flash."
+    },
+    {
+      "id": "rosy_moth",
+      "name": "Rosy Maple Moth",
+      "scientificName": "Dryocampa rubicunda",
+      "path": "assets/specimens/rosy_moth.webp",
+      "width": 1024,
+      "height": 1024,
+      "accentHex": "#fb7185",
+      "region": "Eastern Woodlands",
+      "wingspanMm": "32-55 mm",
+      "note": "Velvety rose-magenta and butter-yellow wooly thorax glowing vividly against night shadow."
+    },
+    {
+      "id": "swallowtail",
+      "name": "Eastern Tiger Swallowtail",
+      "scientificName": "Papilio glaucus",
+      "path": "assets/specimens/swallowtail.webp",
+      "width": 1024,
+      "height": 1024,
+      "accentHex": "#facc15",
+      "region": "Eastern North America",
+      "wingspanMm": "79-140 mm",
+      "note": "Bold sulfur-yellow forewings striped with tiger bands and sapphire-orange hindwing crescents."
+    }
+  ]
+}

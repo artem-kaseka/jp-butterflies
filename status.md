@@ -1,0 +1,8 @@
+# Status — jp-butterflies
+
+- **2026-12-10 15:19**: Scaffolded HyperFrames square 1080×1080 project in `/home/artem/.t3/projects/jp-butterflies/`.
+- **2026-12-10 15:23**: Generated 8 direct-flash macro butterfly & moth specimens via Nano Banana 3 (`morpho_a`, `morpho_b`, `monarch`, `luna_moth`, `pale_moth`, `sunset_moth`, `rosy_moth`, `swallowtail`) and extracted solid-wing RGBA plates preserving interior dark veins and borders.
+- **2026-12-10 15:32**: Built, audited, and rendered initial 150 BPM version.
+- **2026-12-10 15:39**: Replaced soundtrack per user request with an original deterministic **128 BPM house beat** (`audio/soundtrack.wav`, 15.00s / 8 bars): 909-style 4-on-the-floor kick, sidechain pumping compression, layered 2&4 house claps, swung 909 open/closed hi-hats, funky syncopated house bassline, warm filtered minor-9th chord stabs, and house snare/filter build into the climax drop.
+- **2026-12-10 15:52**: Synced HyperFrames composition (`index.html` + `scripts/engine.js`) to the 128 BPM / 15.00s grid, passed `hyperframes check` (0 errors, 0 warnings), rendered final `demo/jp-butterflies.mp4` under `/tmp/ai-inspo-50-render.lock`, extracted and verified 9 updated stills.
+- **2026-12-10 15:56**: Removed all swing/shuffle 16th-note hi-hat chatter and white-noise swooshes per user feedback; rebuilt `audio/soundtrack.wav` as a clean straight 128 BPM melodic house beat (4-on-the-floor kick, tight dry 2&4 snap, light straight off-beat open hat, rolling straight analog bassline, lush sidechained stereo pads, ping-pong melodic plucks, tonal risers) and losslessly remuxed onto `demo/jp-butterflies.mp4` (15.00s, 29.8 MB, +faststart).

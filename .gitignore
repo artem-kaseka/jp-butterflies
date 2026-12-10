@@ -1,0 +1,8 @@
+.hyperframes/
+node_modules/
+qa-captures/
+landing/qa-captures/
+work/
+demo/raw_master.mp4
+.DS_Store
+*.log
