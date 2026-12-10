@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>JP Butterflies</title>
+    <meta
+      name="description"
+      content="Scroll-driven 4K 2.5D parallax showcase of direct-flash macro butterflies, prismatic 30-degree diagonal smears, and an interactive WebGL2 specimen atlas."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700;800;900&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div id="stage-loader" class="stage-loader" aria-hidden="true">
+      <div class="loader-inner">
+        <span class="loader-wordmark">JP Butterflies</span>
+        <div class="loader-bar"><span class="loader-fill"></span></div>
+      </div>
+    </div>
+
+    <header id="site-header" class="site-header is-hidden" inert>
+      <button
+        type="button"
+        id="brand-home-btn"
+        class="brand-mark"
+        aria-label="JP Butterflies, return to top"
+      >
+        JP Butterflies
+      </button>
+
+      <div class="header-actions">
+        <button type="button" id="header-atlas-btn" class="btn btn-secondary">
+          Specimen atlas
+        </button>
+        <button type="button" id="header-film-btn" class="btn btn-primary">
+          Watch film
+        </button>
+      </div>
+    </header>
+
+    <main id="stage-viewport" class="stage-viewport" aria-label="JP Butterflies parallax story">
+      <div id="stage-frame" class="stage-frame">
+        <!-- Scene 1: Opening Full-Bleed Cover (Z-Sandwiched Title) -->
+        <section
+          id="scene-1"
+          class="scene is-active"
+          data-scene="1"
+          aria-label="Opening cover"
+        >
+          <img
+            id="s1-scene"
+            class="layer layer-scene"
+            src="assets/layers/s1-scene.webp"
+            alt="Direct-flash nocturnal Morpho butterfly over a pitch-dark pollen field"
+            fetchpriority="high"
+          />
+
+          <div id="cover-title-layer" class="cover-title-layer">
+            <h1 class="cover-title" data-qa-label="cover-title: JP BUTTERFLIES">
+              JP BUTTERFLIES
+            </h1>
+          </div>
+
+          <img
+            id="s1-mid"
+            class="layer layer-mid"
+            src="assets/layers/s1-mid.webp"
+            alt=""
+            aria-hidden="true"
+            fetchpriority="high"
+          />
+          <img
+            id="s1-near"
+            class="layer layer-near"
+            src="assets/layers/s1-near.webp"
+            alt=""
+            aria-hidden="true"
+            fetchpriority="high"
+          />
+        </section>
+
+        <!-- Scene 2: Macro Morpho Iridescence -->
+        <section
+          id="scene-2"
+          class="scene"
+          data-scene="2"
+          aria-label="Macro Morpho iridescence"
+        >
+          <img
+            id="s2-scene"
+            class="layer layer-scene"
+            src="assets/layers/s2-scene.webp"
+            alt="Close-up flash photograph of iridescent blue Morpho wing scales"
+          />
+          <img
+            id="s2-mid"
+            class="layer layer-mid"
+            src="assets/layers/s2-mid.webp"
+            alt=""
+            aria-hidden="true"
+          />
+          <img
+            id="s2-near"
+            class="layer layer-near"
+            src="assets/layers/s2-near.webp"
+            alt=""
+            aria-hidden="true"
+          />
+        </section>
+
+        <!-- Scene 3: Nocturnal Chromatic Trio -->
+        <section
+          id="scene-3"
+          class="scene"
+          data-scene="3"
+          aria-label="Nocturnal chromatic trio"
+        >
+          <img
+            id="s3-scene"
+            class="layer layer-scene"
+            src="assets/layers/s3-scene.webp"
+            alt="Monarch butterfly, Luna moth, and Madagascan Sunset moth lit by frontal flash"
+          />
+          <img
+            id="s3-mid"
+            class="layer layer-mid"
+            src="assets/layers/s3-mid.webp"
+            alt=""
+            aria-hidden="true"
+          />
+          <img
+            id="s3-near"
+            class="layer layer-near"
+            src="assets/layers/s3-near.webp"
+            alt=""
+            aria-hidden="true"
+          />
+        </section>
+
+        <!-- Scene 4: Prismatic Diagonal Motion & Interactive Lab -->
+        <section
+          id="scene-4"
+          class="scene"
+          data-scene="4"
+          aria-label="Prismatic diagonal motion lab"
+        >
+          <img
+            id="s4-scene"
+            class="layer layer-scene"
+            src="assets/layers/s4-scene.webp"
+            alt="Butterfly swarm streaking diagonally across nocturnal space with RGB dispersion"
+          />
+          <img
+            id="s4-mid"
+            class="layer layer-mid"
+            src="assets/layers/s4-mid.webp"
+            alt=""
+            aria-hidden="true"
+          />
+          <img
+            id="s4-near"
+            class="layer layer-near"
+            src="assets/layers/s4-near.webp"
+            alt=""
+            aria-hidden="true"
+          />
+        </section>
+
+        <!-- Scene 5: Full-Screen Finale -->
+        <section
+          id="scene-5"
+          class="scene"
+          data-scene="5"
+          aria-label="Full-screen finale"
+        >
+          <img
+            id="s5-scene"
+            class="layer layer-scene"
+            src="assets/layers/s5-scene.webp"
+            alt="Lush diagonal nocturnal cluster of eight flash-lit butterflies and moths"
+          />
+          <img
+            id="s5-mid"
+            class="layer layer-mid"
+            src="assets/layers/s5-mid.webp"
+            alt=""
+            aria-hidden="true"
+          />
+          <img
+            id="s5-near"
+            class="layer layer-near"
+            src="assets/layers/s5-near.webp"
+            alt=""
+            aria-hidden="true"
+          />
+        </section>
+      </div>
+
+      <!-- Real-Time Prismatic Pollen, 30-Deg Diagonal Dashes & Flash Burst Canvas -->
+      <canvas id="atmosphere-canvas" class="atmosphere-canvas" aria-hidden="true"></canvas>
+
+      <!-- Story Copy Overlays (Positioned inside verified calm dark copy pockets) -->
+      <div class="copy-stage">
+        <article
+          id="copy-2"
+          class="story-beat beat-left"
+          data-beat="2"
+          aria-hidden="true"
+          inert
+        >
+          <h2>Direct flash reveals microscopic wing scales</h2>
+          <p>
+            Each Morpho wing bends raw frontal strobe light into electric blue
+            interference. Real macro plates preserve every dark vein and luminous
+            edge against nocturnal space.
+          </p>
+        </article>
+
+        <article
+          id="copy-3"
+          class="story-beat beat-right"
+          data-beat="3"
+          aria-hidden="true"
+          inert
+        >
+          <h2>Eight real moths and butterflies collide</h2>
+          <p>
+            Blazing orange Monarchs, acid-lime Luna moths, and iridescent
+            Madagascan Sunsets share one pitch-dark stage. Every specimen keeps
+            its true flash exposure and physical wing silhouette.
+          </p>
+        </article>
+
+        <article
+          id="copy-4"
+          class="story-beat beat-left beat-lab"
+          data-beat="4"
+          aria-hidden="true"
+          inert
+        >
+          <h2>Dial the 30-degree prismatic smear live</h2>
+          <p>
+            Every beat hit smears bright scales along a diagonal axis with RGB
+            dispersion. Tune the streak angle, dispersion strength, and wing
+            cadence directly on stage.
+          </p>
+
+          <div class="lab-controls" aria-label="Prismatic atmosphere controls">
+            <div class="lab-row">
+              <div class="lab-label-line">
+                <label for="lab-angle" class="lab-label">Smear angle</label>
+                <output id="lab-angle-out" for="lab-angle" class="lab-value">30°</output>
+              </div>
+              <input
+                id="lab-angle"
+                class="lab-slider"
+                type="range"
+                min="15"
+                max="60"
+                step="1"
+                value="30"
+              />
+            </div>
+
+            <div class="lab-row">
+              <div class="lab-label-line">
+                <label for="lab-intensity" class="lab-label">Dispersion intensity</label>
+                <output id="lab-intensity-out" for="lab-intensity" class="lab-value">65%</output>
+              </div>
+              <input
+                id="lab-intensity"
+                class="lab-slider"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                value="65"
+              />
+            </div>
+
+            <fieldset class="lab-fieldset">
+              <legend class="lab-label">Wing beat pulse</legend>
+              <div class="segmented-control" role="radiogroup" aria-label="Wing beat pulse">
+                <input
+                  type="radio"
+                  name="wing-pulse"
+                  id="pulse-rest"
+                  value="rest"
+                />
+                <label for="pulse-rest">Rest</label>
+
+                <input
+                  type="radio"
+                  name="wing-pulse"
+                  id="pulse-house"
+                  value="house"
+                  checked
+                />
+                <label for="pulse-house">128 BPM</label>
+
+                <input
+                  type="radio"
+                  name="wing-pulse"
+                  id="pulse-burst"
+                  value="burst"
+                />
+                <label for="pulse-burst">Burst</label>
+              </div>
+            </fieldset>
+          </div>
+        </article>
+
+        <article
+          id="copy-5"
+          class="story-beat beat-center-top beat-finale"
+          data-beat="5"
+          aria-hidden="true"
+          inert
+        >
+          <h2>Experience the full 60fps nocturnal film</h2>
+          <p>
+            Fifteen seconds of WebGL2 3D wing-flapping, stepped shutter shimmer,
+            and a custom 128 BPM house score rendered to crisp video.
+          </p>
+          <div class="beat-actions">
+            <button type="button" id="finale-film-btn" class="btn btn-primary">
+              Watch the 60fps film
+            </button>
+          </div>
+        </article>
+      </div>
+    </main>
+
+    <!-- Scroll Track Spacer -->
+    <div id="scroll-spacer" class="scroll-spacer" aria-hidden="true"></div>
+
+    <!-- Native Dialog 1: 60fps Film Screening Room -->
+    <dialog id="film-dialog" class="modal-dialog film-dialog" aria-labelledby="film-dialog-title">
+      <div class="dialog-shell">
+        <div class="dialog-header">
+          <h2 id="film-dialog-title">JP Butterflies 60fps film</h2>
+          <button
+            type="button"
+            class="btn btn-secondary dialog-close"
+            data-close-dialog
+            aria-label="Close film player"
+          >
+            Close
+          </button>
+        </div>
+
+        <div class="film-frame">
+          <video
+            id="film-video"
+            class="film-video"
+            src="./demo/jp-butterflies.mp4"
+            controls
+            playsinline
+            preload="none"
+          ></video>
+        </div>
+
+        <div class="film-meta">
+          <p class="dialog-caption">
+            1080x1080 at 60 fps with stereo 128 BPM house soundtrack. Press space
+            to pause or click fullscreen for cinema playback.
+          </p>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Native Dialog 2: Interactive 3D WebGL2 Specimen Atlas -->
+    <dialog id="atlas-dialog" class="modal-dialog atlas-dialog" aria-labelledby="atlas-dialog-title">
+      <div class="dialog-shell atlas-shell">
+        <div class="dialog-header">
+          <h2 id="atlas-dialog-title">Specimen atlas</h2>
+          <button
+            type="button"
+            class="btn btn-secondary dialog-close"
+            data-close-dialog
+            aria-label="Close specimen atlas"
+          >
+            Close
+          </button>
+        </div>
+
+        <div class="atlas-workspace">
+          <div class="atlas-stage-col">
+            <div class="atlas-canvas-wrap">
+              <canvas
+                id="atlas-canvas"
+                class="atlas-canvas"
+                width="760"
+                height="760"
+                aria-label="Interactive 3D flapping butterfly specimen viewer"
+              ></canvas>
+            </div>
+            <p class="dialog-caption atlas-hint">
+              Move pointer across the stage to tilt wing angle in 3D, or click to trigger a flash smear burst.
+            </p>
+          </div>
+
+          <div class="atlas-inspector-col">
+            <h3 id="atlas-species-name" class="atlas-species-name">Blue Morpho</h3>
+            <p id="atlas-species-latin" class="atlas-species-latin">Morpho menelaus</p>
+            <p id="atlas-species-desc" class="atlas-species-desc">
+              Structural wing scales scatter direct strobe flash into electric cyan interference while dark margins anchor the silhouette.
+            </p>
+
+            <div class="atlas-controls">
+              <div class="lab-row">
+                <div class="lab-label-line">
+                  <label for="atlas-flap" class="lab-label">Wing beat speed</label>
+                  <output id="atlas-flap-out" for="atlas-flap" class="lab-value">128 BPM</output>
+                </div>
+                <input
+                  id="atlas-flap"
+                  class="lab-slider"
+                  type="range"
+                  min="0"
+                  max="180"
+                  step="2"
+                  value="128"
+                />
+              </div>
+
+              <div class="lab-row">
+                <div class="lab-label-line">
+                  <label for="atlas-smear" class="lab-label">Prismatic dispersion</label>
+                  <output id="atlas-smear-out" for="atlas-smear" class="lab-value">55%</output>
+                </div>
+                <input
+                  id="atlas-smear"
+                  class="lab-slider"
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="1"
+                  value="55"
+                />
+              </div>
+            </div>
+
+            <div
+              id="atlas-thumbs"
+              class="atlas-thumbs"
+              role="radiogroup"
+              aria-label="Select butterfly or moth specimen"
+            ></div>
+          </div>
+        </div>
+      </div>
+    </dialog>
+
+    <script src="atmosphere.js"></script>
+    <script src="atlas3d.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
