@@ -72,7 +72,7 @@ body {
   transition: background-color 180ms var(--ease-out), color 180ms var(--ease-out);
 }
 
-/* Light Mode Trap visual state before moths darken the page again */
+/* Light Mode Trap: crisp #F4F3EF editorial white flash (zero putty grey or ghost Morpho!) */
 body.light-trap {
   background-color: var(--bg-light-trap);
   color: var(--ink-dark);
@@ -84,9 +84,13 @@ body.light-trap .scene {
   background-color: var(--bg-light-trap);
 }
 
-body.light-trap .scene .layer-scene {
-  opacity: 0.14;
-  transition: opacity 260ms var(--ease-out);
+body.light-trap:not(.moth-covered) .scene .layer-scene,
+body.light-trap:not(.moth-covered) .scene .layer-mid,
+body.light-trap:not(.moth-covered) .scene .layer-near,
+body.light-trap:not(.moth-covered) .atmosphere-canvas,
+body.light-trap:not(.moth-covered) .scene-video {
+  opacity: 0 !important;
+  transition: opacity 150ms var(--ease-out);
 }
 
 body.light-trap .cover-title,
@@ -116,13 +120,24 @@ body.light-trap.moth-covered .scene {
 }
 
 body.light-trap.moth-covered .scene .layer-scene {
-  opacity: 0.42;
+  opacity: 0.36;
+  transition: opacity 320ms var(--ease-out);
+}
+
+body.light-trap.moth-covered .scene .layer-mid,
+body.light-trap.moth-covered .scene .layer-near {
+  opacity: 0.78;
+  transition: opacity 320ms var(--ease-out);
 }
 
 body.light-trap.moth-covered .cover-title,
 body.light-trap.moth-covered .brand-mark,
 body.light-trap.moth-covered .story-beat h2 {
   color: var(--ink-primary);
+}
+
+body.light-trap.moth-covered .cover-title {
+  text-shadow: 0 4px 28px rgba(5, 6, 8, 0.95);
 }
 
 body.light-trap.moth-covered .story-beat p {
@@ -153,6 +168,12 @@ body.light-trap.moth-covered .brand-mark::before {
 
 body.screenshot-mode .stage-loader {
   display: none;
+}
+
+html.is-screenshot *,
+html.is-screenshot *::before,
+html.is-screenshot *::after {
+  transition: none !important;
 }
 
 .loader-inner {

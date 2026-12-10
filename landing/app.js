@@ -355,6 +355,7 @@
   }
 
   if (SCREENSHOT_MODE) {
+    document.documentElement.classList.add("is-screenshot");
     document.body.classList.add("screenshot-mode");
     if (loaderEl) loaderEl.style.display = "none";
     if (siteAudio) siteAudio.preload = "none";
@@ -409,10 +410,6 @@
   let targetPtrY = 0;
   let ptrX = 0;
   let ptrY = 0;
-  let lastPtrClientX = window.innerWidth * 0.5;
-  let lastPtrClientY = window.innerHeight * 0.5;
-  let ptrVelX = 0;
-  let ptrVelY = 0;
 
   let lastTs = performance.now();
   let startTs = lastTs;
@@ -458,6 +455,27 @@
     return themeTrapBtn ? themeTrapBtn.getBoundingClientRect() : null;
   }
 
+  // Measure the exact rendered text bounds of "MOTHS" via Range so the moth wreath frames it cleanly
+  function getMothsTitleRect() {
+    if (!coverTitleEl) return null;
+    const prevText = coverTitleEl.textContent;
+    const needsTempSwap = prevText.trim() !== "MOTHS";
+    if (needsTempSwap) coverTitleEl.textContent = "MOTHS";
+    let rect = null;
+    try {
+      const range = document.createRange();
+      range.selectNodeContents(coverTitleEl);
+      const r = range.getBoundingClientRect();
+      if (r.width > 10 && r.height > 10) {
+        rect = { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+      }
+    } catch (_) {
+      rect = null;
+    }
+    if (needsTempSwap) coverTitleEl.textContent = prevText;
+    return rect;
+  }
+
   function applyMothCoveredState(covered) {
     mothCovered = covered;
     if (covered) {
@@ -470,6 +488,9 @@
       if (themeTrapBtn) {
         themeTrapBtn.textContent = "Dark mode";
         themeTrapBtn.setAttribute("aria-pressed", "true");
+      }
+      if (mothSwarm && typeof mothSwarm.setTitleRect === "function") {
+        mothSwarm.setTitleRect(getMothsTitleRect());
       }
     } else {
       document.body.classList.remove("moth-covered");
@@ -490,8 +511,9 @@
       lightTrapActive = true;
       document.body.classList.add("light-trap");
       if (themeTrapBtn) themeTrapBtn.setAttribute("aria-pressed", "true");
+      if (uvPrism && typeof uvPrism.setEnabled === "function") uvPrism.setEnabled(false);
       if (mothSwarm) {
-        mothSwarm.activate(getSwitchRect());
+        mothSwarm.activate(getSwitchRect(), getMothsTitleRect());
       } else {
         applyMothCoveredState(true);
       }
@@ -499,6 +521,7 @@
       lightTrapActive = false;
       document.body.classList.remove("light-trap");
       applyMothCoveredState(false);
+      if (uvPrism && typeof uvPrism.setEnabled === "function") uvPrism.setEnabled(true);
       if (mothSwarm) {
         mothSwarm.deactivate();
       }
@@ -634,11 +657,14 @@
     requestAnimationFrame(step);
   }
 
-  function startSiteAudioPlayback() {
+  function startSiteAudioPlayback(fromUserGesture) {
     if (!siteAudio || SCREENSHOT_MODE) return Promise.resolve(false);
-    ensureAudioAnalyser();
-    if (audioCtx && audioCtx.state === "suspended") {
-      audioCtx.resume().catch(() => {});
+    // Avoid iOS Safari Web Audio silence trap: only attach AudioContext on a genuine user gesture!
+    if (fromUserGesture) {
+      ensureAudioAnalyser();
+      if (audioCtx && audioCtx.state !== "running") {
+        audioCtx.resume().catch(() => {});
+      }
     }
     siteAudio.muted = false;
     siteAudio.volume = 0.02;
@@ -667,7 +693,7 @@
       return;
     }
 
-    const unlockEvents = ["pointerdown", "click", "keydown"];
+    const unlockEvents = ["pointerdown", "click", "touchend", "keydown"];
 
     function detachUnlock() {
       if (!audioUnlockAttached) return;
@@ -686,7 +712,16 @@
         detachUnlock();
         return;
       }
-      startSiteAudioPlayback().then((ok) => {
+      ensureAudioAnalyser();
+      if (audioCtx && audioCtx.state !== "running") {
+        audioCtx.resume().catch(() => {});
+      }
+      if (!siteAudio.paused) {
+        detachUnlock();
+        syncAudioAndVideoLabels();
+        return;
+      }
+      startSiteAudioPlayback(true).then((ok) => {
         if (ok) detachUnlock();
       });
     }
@@ -699,12 +734,17 @@
       }
     }
 
-    siteAudio.addEventListener("play", syncAudioAndVideoLabels);
+    siteAudio.addEventListener("play", () => {
+      if (audioCtx && audioCtx.state !== "running") {
+        audioCtx.resume().catch(() => {});
+      }
+      syncAudioAndVideoLabels();
+    });
     siteAudio.addEventListener("pause", syncAudioAndVideoLabels);
 
-    startSiteAudioPlayback().then((ok) => {
-      if (!ok) attachUnlock();
-    });
+    // Boot autoplay directly on HTMLAudioElement (zero AudioContext until user gesture)
+    attachUnlock();
+    startSiteAudioPlayback(false);
   }
 
   function updateCopyBeat(copyEl, cfg, p) {
@@ -1232,7 +1272,7 @@
       siteSoundBtn.addEventListener("click", () => {
         if (siteAudio.paused || siteAudio.muted || userMutedAudio) {
           userMutedAudio = false;
-          startSiteAudioPlayback();
+          startSiteAudioPlayback(true);
         } else {
           userMutedAudio = true;
           siteAudio.pause();
@@ -1338,6 +1378,9 @@
         if (typeof mothSwarm.setSwitchRect === "function") {
           mothSwarm.setSwitchRect(getSwitchRect());
         }
+        if (typeof mothSwarm.setTitleRect === "function") {
+          mothSwarm.setTitleRect(getMothsTitleRect());
+        }
       }
       if (atlasViewer && atlasDialog && atlasDialog.open) atlasViewer.resize();
       syncQuietZonesIfChanged(true);
@@ -1348,34 +1391,47 @@
     });
 
     window.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (!lightTrapActive || !mothSwarm || typeof mothSwarm.setPointer !== "function") return;
+        const vw = Math.max(1, window.innerWidth);
+        const vh = Math.max(1, window.innerHeight);
+        mothSwarm.setPointer(e.clientX / vw, e.clientY / vh, e.clientX, e.clientY);
+      },
+      { passive: true }
+    );
+
+    window.addEventListener(
       "pointermove",
       (e) => {
         const vw = Math.max(1, window.innerWidth);
         const vh = Math.max(1, window.innerHeight);
-        const vx = (e.clientX - lastPtrClientX) / vw;
-        const vy = (e.clientY - lastPtrClientY) / vh;
-        lastPtrClientX = e.clientX;
-        lastPtrClientY = e.clientY;
-        ptrVelX = vx;
-        ptrVelY = vy;
-
         const norm01X = e.clientX / vw;
         const norm01Y = e.clientY / vh;
 
-        if (mothSwarm && typeof mothSwarm.setPointer === "function") {
-          mothSwarm.setPointer(norm01X, norm01Y, e.clientX, e.clientY, vx * vw, vy * vh);
+        // Pass coordinates ONLY so both modules compute true dt-normalized px/sec velocity internally
+        if (lightTrapActive && mothSwarm && typeof mothSwarm.setPointer === "function") {
+          mothSwarm.setPointer(norm01X, norm01Y, e.clientX, e.clientY);
         }
 
         if (coarsePointerMedia.matches || isReducedMotion() || SCREENSHOT_MODE) return;
         targetPtrX = norm01X * 2 - 1;
         targetPtrY = norm01Y * 2 - 1;
 
-        if (uvPrism && typeof uvPrism.setPointer === "function") {
-          uvPrism.setPointer(norm01X, norm01Y, vx, vy);
+        if (!lightTrapActive && uvPrism && typeof uvPrism.setPointer === "function") {
+          uvPrism.setPointer(norm01X, norm01Y);
         }
       },
       { passive: true }
     );
+
+    const clearTouchMothPointer = (e) => {
+      if (e.pointerType !== "mouse" && lightTrapActive && mothSwarm && typeof mothSwarm.clearPointer === "function") {
+        mothSwarm.clearPointer();
+      }
+    };
+    window.addEventListener("pointerup", clearTouchMothPointer, { passive: true });
+    window.addEventListener("pointercancel", clearTouchMothPointer, { passive: true });
 
     window.addEventListener("pointerleave", () => {
       targetPtrX = 0;
@@ -1512,13 +1568,18 @@
 
       if (MOTHS_PARAM && mothSwarm) {
         const swRect = getSwitchRect();
+        const titleRect = getMothsTitleRect();
+        if (uvPrism && typeof uvPrism.setEnabled === "function") uvPrism.setEnabled(false);
         if (typeof mothSwarm.setSwitchRect === "function") {
           mothSwarm.setSwitchRect(swRect);
         }
+        if (typeof mothSwarm.setTitleRect === "function") {
+          mothSwarm.setTitleRect(titleRect);
+        }
         if (typeof mothSwarm.setStaticSnapshot === "function") {
-          await mothSwarm.setStaticSnapshot(true, swRect);
+          await mothSwarm.setStaticSnapshot(true, swRect, titleRect);
         } else if (typeof mothSwarm.activate === "function") {
-          mothSwarm.activate(swRect);
+          mothSwarm.activate(swRect, titleRect);
         }
       }
 
