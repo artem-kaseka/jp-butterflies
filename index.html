@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>JP Butterflies</title>
+    <title>Butterflies</title>
     <meta
       name="description"
-      content="Scroll-driven 4K 2.5D parallax showcase of direct-flash macro butterflies, prismatic 30-degree diagonal smears, and an interactive WebGL2 specimen atlas."
+      content="Scroll-driven 4K 2.5D parallax showcase of direct-flash macro butterflies, prismatic 30-degree diagonal smears, an interactive WebGL2 specimen atlas, and a full-screen 60fps widescreen film."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -26,7 +26,7 @@
   <body>
     <div id="stage-loader" class="stage-loader" aria-hidden="true">
       <div class="loader-inner">
-        <span class="loader-wordmark">JP Butterflies</span>
+        <span class="loader-wordmark">Butterflies</span>
         <div class="loader-bar"><span class="loader-fill"></span></div>
       </div>
     </div>
@@ -36,9 +36,9 @@
         type="button"
         id="brand-home-btn"
         class="brand-mark"
-        aria-label="JP Butterflies, return to top"
+        aria-label="Butterflies, return to top"
       >
-        JP Butterflies
+        Butterflies
       </button>
 
       <div class="header-actions">
@@ -51,7 +51,7 @@
       </div>
     </header>
 
-    <main id="stage-viewport" class="stage-viewport" aria-label="JP Butterflies parallax story">
+    <main id="stage-viewport" class="stage-viewport" aria-label="Butterflies parallax story">
       <div id="stage-frame" class="stage-frame">
         <!-- Scene 1: Opening Full-Bleed Cover (Z-Sandwiched Title) -->
         <section
@@ -69,8 +69,8 @@
           />
 
           <div id="cover-title-layer" class="cover-title-layer">
-            <h1 class="cover-title" data-qa-label="cover-title: JP BUTTERFLIES">
-              JP BUTTERFLIES
+            <h1 class="cover-title" data-qa-label="cover-title: BUTTERFLIES">
+              BUTTERFLIES
             </h1>
           </div>
 
@@ -179,12 +179,12 @@
           />
         </section>
 
-        <!-- Scene 5: Full-Screen Finale -->
+        <!-- Scene 5: Nocturnal Constellation Chapter -->
         <section
           id="scene-5"
           class="scene"
           data-scene="5"
-          aria-label="Full-screen finale"
+          aria-label="Nocturnal constellation"
         >
           <img
             id="s5-scene"
@@ -211,6 +211,50 @@
 
       <!-- Real-Time Prismatic Pollen, 30-Deg Diagonal Dashes & Flash Burst Canvas -->
       <canvas id="atmosphere-canvas" class="atmosphere-canvas" aria-hidden="true"></canvas>
+
+      <!-- Scene 6: Full-Screen Edge-to-Edge 16:9 60fps Video Finale -->
+      <section
+        id="scene-6"
+        class="scene-video"
+        data-scene="6"
+        aria-label="Full-screen 60fps widescreen film"
+      >
+        <video
+          id="finale-fullscreen-video"
+          class="fullscreen-video"
+          src="./demo/butterflies-widescreen.mp4"
+          muted
+          loop
+          playsinline
+          preload="none"
+          aria-label="Butterflies 60fps widescreen nocturnal film"
+        ></video>
+
+        <div
+          id="video-controls"
+          class="video-controls"
+          aria-label="Full-screen film playback controls"
+          aria-hidden="true"
+          inert
+        >
+          <button
+            type="button"
+            id="video-play-btn"
+            class="btn btn-secondary"
+            aria-pressed="false"
+          >
+            Pause
+          </button>
+          <button
+            type="button"
+            id="video-sound-btn"
+            class="btn btn-primary"
+            aria-pressed="false"
+          >
+            Sound off
+          </button>
+        </div>
+      </section>
 
       <!-- Story Copy Overlays (Positioned inside verified calm dark copy pockets) -->
       <div class="copy-stage">
@@ -333,25 +377,25 @@
           <h2>Experience the full 60fps nocturnal film</h2>
           <p>
             Fifteen seconds of WebGL2 3D wing-flapping, stepped shutter shimmer,
-            and a custom 128 BPM house score rendered to crisp video.
+            and a custom 128 BPM house score rendered in widescreen.
           </p>
           <div class="beat-actions">
             <button type="button" id="finale-film-btn" class="btn btn-primary">
-              Watch the 60fps film
+              Watch fullscreen
             </button>
           </div>
         </article>
       </div>
     </main>
 
-    <!-- Scroll Track Spacer -->
+    <!-- Scroll Track Spacer (6 scenes + 5 diagonal wipes) -->
     <div id="scroll-spacer" class="scroll-spacer" aria-hidden="true"></div>
 
-    <!-- Native Dialog 1: 60fps Film Screening Room -->
+    <!-- Native Dialog 1: 60fps Widescreen Film Screening Room -->
     <dialog id="film-dialog" class="modal-dialog film-dialog" aria-labelledby="film-dialog-title">
       <div class="dialog-shell">
         <div class="dialog-header">
-          <h2 id="film-dialog-title">JP Butterflies 60fps film</h2>
+          <h2 id="film-dialog-title">Butterflies 60fps film</h2>
           <button
             type="button"
             class="btn btn-secondary dialog-close"
@@ -366,7 +410,7 @@
           <video
             id="film-video"
             class="film-video"
-            src="./demo/jp-butterflies.mp4"
+            src="./demo/butterflies-widescreen.mp4"
             controls
             playsinline
             preload="none"
@@ -375,8 +419,8 @@
 
         <div class="film-meta">
           <p class="dialog-caption">
-            1080x1080 at 60 fps with stereo 128 BPM house soundtrack. Press space
-            to pause or click fullscreen for cinema playback.
+            1920x1080 widescreen at 60 fps with stereo 128 BPM house soundtrack.
+            Press space to pause or click fullscreen for cinema playback.
           </p>
         </div>
       </div>
@@ -414,10 +458,10 @@
           </div>
 
           <div class="atlas-inspector-col">
-            <h3 id="atlas-species-name" class="atlas-species-name">Blue Morpho</h3>
-            <p id="atlas-species-latin" class="atlas-species-latin">Morpho menelaus</p>
+            <h3 id="atlas-species-name" class="atlas-species-name">Blue Morpho (Dorsal)</h3>
+            <p id="atlas-species-latin" class="atlas-species-latin">Morpho menelaus, 120-150 mm</p>
             <p id="atlas-species-desc" class="atlas-species-desc">
-              Structural wing scales scatter direct strobe flash into electric cyan interference while dark margins anchor the silhouette.
+              Structural photonic scales diffract direct strobe flash into electric cyan interference without blue pigment.
             </p>
 
             <div class="atlas-controls">
