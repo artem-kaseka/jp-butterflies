@@ -263,25 +263,22 @@
   ];
 
   // DOM References
+  const siteAudio = document.getElementById("site-audio");
   const loaderEl = document.getElementById("stage-loader");
   const headerEl = document.getElementById("site-header");
   const brandHomeBtn = document.getElementById("brand-home-btn");
-  const headerFilmBtn = document.getElementById("header-film-btn");
-  const headerAtlasBtn = document.getElementById("header-atlas-btn");
-  const finaleFilmBtn = document.getElementById("finale-film-btn");
+  const openAtlasBtn = document.getElementById("open-atlas-btn");
   const coverTitleLayer = document.getElementById("cover-title-layer");
   const spacerEl = document.getElementById("scroll-spacer");
   const atmosphereCanvas = document.getElementById("atmosphere-canvas");
 
-  // Scene 6 Full-Screen Video Finale
+  // Scene 6 Full-Screen Video Finale & Corner Controls
   const scene6El = document.getElementById("scene-6");
   const finaleVideoEl = document.getElementById("finale-fullscreen-video");
-  const videoControlsEl = document.getElementById("video-controls");
+  const stageControlsEl = document.getElementById("stage-controls");
   const videoPlayBtn = document.getElementById("video-play-btn");
-  const videoSoundBtn = document.getElementById("video-sound-btn");
+  const siteSoundBtn = document.getElementById("site-sound-btn");
 
-  const filmDialog = document.getElementById("film-dialog");
-  const filmVideo = document.getElementById("film-video");
   const atlasDialog = document.getElementById("atlas-dialog");
   const atlasCanvas = document.getElementById("atlas-canvas");
   const atlasThumbs = document.getElementById("atlas-thumbs");
@@ -292,12 +289,6 @@
   const atlasFlapOut = document.getElementById("atlas-flap-out");
   const atlasSmearSlider = document.getElementById("atlas-smear");
   const atlasSmearOut = document.getElementById("atlas-smear-out");
-
-  const labAngleSlider = document.getElementById("lab-angle");
-  const labAngleOut = document.getElementById("lab-angle-out");
-  const labIntensitySlider = document.getElementById("lab-intensity");
-  const labIntensityOut = document.getElementById("lab-intensity-out");
-  const labPulseInputs = document.querySelectorAll('input[name="wing-pulse"]');
 
   const sceneEls = SCENES.map((cfg) => {
     const el = document.getElementById(`scene-${cfg.index}`);
@@ -314,6 +305,7 @@
   if (SCREENSHOT_MODE) {
     document.body.classList.add("screenshot-mode");
     if (loaderEl) loaderEl.style.display = "none";
+    if (siteAudio) siteAudio.preload = "none";
   }
 
   // Real-Time Atmosphere Engine
@@ -324,7 +316,7 @@
       })
     : null;
 
-  // Interactive 3D Specimen Atlas Viewer (lazy-started only while dialog is open)
+  // Interactive 3D Species Atlas Viewer (lazy-started only while dialog is open)
   const atlasViewer = window.JPSpecimenAtlasViewer
     ? new window.JPSpecimenAtlasViewer(atlasCanvas, {
         reducedMotion: isReducedMotion(),
@@ -345,8 +337,10 @@
   let lastTs = performance.now();
   let startTs = lastTs;
   let headerVisible = false;
-  let videoControlsVisible = false;
+  let controlsVisible = false;
   let userPausedFinaleVideo = false;
+  let userMutedAudio = false;
+  let audioUnlockAttached = false;
 
   function maxScrollY() {
     const total = spacerEl ? spacerEl.offsetHeight : document.documentElement.scrollHeight;
@@ -394,31 +388,98 @@
     }
   }
 
-  function setVideoControlsState(visible) {
-    if (!videoControlsEl || visible === videoControlsVisible) return;
-    videoControlsVisible = visible;
-    if (visible) {
-      videoControlsEl.classList.add("is-visible");
-      videoControlsEl.removeAttribute("inert");
-      videoControlsEl.setAttribute("aria-hidden", "false");
-    } else {
-      videoControlsEl.classList.remove("is-visible");
-      videoControlsEl.setAttribute("inert", "");
-      videoControlsEl.setAttribute("aria-hidden", "true");
+  function setStageControlsState(visible, showVideoPlay) {
+    if (stageControlsEl && visible !== controlsVisible) {
+      controlsVisible = visible;
+      if (visible) {
+        stageControlsEl.classList.add("is-visible");
+        stageControlsEl.removeAttribute("inert");
+        stageControlsEl.setAttribute("aria-hidden", "false");
+      } else {
+        stageControlsEl.classList.remove("is-visible");
+        stageControlsEl.setAttribute("inert", "");
+        stageControlsEl.setAttribute("aria-hidden", "true");
+      }
+    }
+    if (videoPlayBtn) {
+      videoPlayBtn.hidden = !showVideoPlay;
     }
   }
 
-  function syncVideoControlLabels() {
-    if (!finaleVideoEl) return;
-    if (videoPlayBtn) {
+  function syncAudioAndVideoLabels() {
+    if (siteSoundBtn && siteAudio) {
+      const playing = !siteAudio.paused && !siteAudio.muted && !userMutedAudio;
+      const labelOn = SCREENSHOT_MODE ? true : playing;
+      siteSoundBtn.textContent = labelOn ? "Sound on" : "Sound off";
+      siteSoundBtn.setAttribute("aria-pressed", labelOn ? "true" : "false");
+    }
+    if (videoPlayBtn && finaleVideoEl) {
       const paused = finaleVideoEl.paused || userPausedFinaleVideo;
       videoPlayBtn.textContent = paused ? "Play" : "Pause";
       videoPlayBtn.setAttribute("aria-pressed", paused ? "true" : "false");
     }
-    if (videoSoundBtn) {
-      const muted = finaleVideoEl.muted;
-      videoSoundBtn.textContent = muted ? "Sound off" : "Sound on";
-      videoSoundBtn.setAttribute("aria-pressed", muted ? "false" : "true");
+  }
+
+  // Seamless site-wide looping soundtrack autoplay with first-gesture unlock fallback
+  function initSiteAudio() {
+    if (!siteAudio || SCREENSHOT_MODE) {
+      syncAudioAndVideoLabels();
+      return;
+    }
+
+    const unlockEvents = ["pointerdown", "wheel", "touchstart", "keydown", "click"];
+
+    function detachUnlock() {
+      if (!audioUnlockAttached) return;
+      audioUnlockAttached = false;
+      for (const evt of unlockEvents) {
+        window.removeEventListener(evt, onFirstGesture, true);
+      }
+    }
+
+    function onFirstGesture(e) {
+      if (userMutedAudio) {
+        detachUnlock();
+        return;
+      }
+      if (e && e.target && e.target.closest && e.target.closest("#site-sound-btn")) {
+        detachUnlock();
+        return;
+      }
+      siteAudio.muted = false;
+      siteAudio
+        .play()
+        .then(() => {
+          detachUnlock();
+          syncAudioAndVideoLabels();
+        })
+        .catch(() => {});
+    }
+
+    function attachUnlock() {
+      if (audioUnlockAttached) return;
+      audioUnlockAttached = true;
+      for (const evt of unlockEvents) {
+        window.addEventListener(evt, onFirstGesture, { passive: true, capture: true });
+      }
+    }
+
+    siteAudio.volume = 0.85;
+    siteAudio.muted = false;
+    siteAudio.addEventListener("play", syncAudioAndVideoLabels);
+    siteAudio.addEventListener("pause", syncAudioAndVideoLabels);
+
+    const playPromise = siteAudio.play();
+    if (playPromise && typeof playPromise.then === "function") {
+      playPromise
+        .then(() => {
+          detachUnlock();
+          syncAudioAndVideoLabels();
+        })
+        .catch(() => {
+          attachUnlock();
+          syncAudioAndVideoLabels();
+        });
     }
   }
 
@@ -458,11 +519,13 @@
     if (!scene6El) return;
     const isActive = p >= VIDEO_TRANS.start;
 
+    // Keep full-screen video permanently muted so site-audio never doubles
+    if (finaleVideoEl) finaleVideoEl.muted = true;
+
     if (!isActive) {
       scene6El.classList.remove("is-active");
       scene6El.style.clipPath = "none";
       scene6El.style.willChange = "auto";
-      setVideoControlsState(false);
       if (finaleVideoEl && !finaleVideoEl.paused) {
         finaleVideoEl.pause();
       }
@@ -483,9 +546,7 @@
       scene6El.style.willChange = "auto";
     }
 
-    setVideoControlsState(p >= VIDEO_TRANS.end - 0.01);
-
-    const modalOpen = Boolean((filmDialog && filmDialog.open) || (atlasDialog && atlasDialog.open));
+    const modalOpen = Boolean(atlasDialog && atlasDialog.open);
     if (finaleVideoEl && !SCREENSHOT_MODE) {
       if (!userPausedFinaleVideo && !modalOpen && !isReducedMotion()) {
         if (finaleVideoEl.paused) {
@@ -495,7 +556,6 @@
         finaleVideoEl.pause();
       }
     }
-    syncVideoControlLabels();
   }
 
   function renderStageAtP(p) {
@@ -503,8 +563,10 @@
     const px = reduced || SCREENSHOT_MODE ? 0 : ptrX;
     const py = reduced || SCREENSHOT_MODE ? 0 : ptrY;
 
-    // Header strictly hidden at p = 0; reveals smoothly once scrolling begins
-    setHeaderState(p >= 0.028);
+    // Header and bottom-right audio control strictly hidden at p = 0; reveal once scrolling starts
+    const scrolled = p >= 0.028;
+    setHeaderState(scrolled);
+    setStageControlsState(scrolled, p >= VIDEO_TRANS.end - 0.01);
 
     // Compute peak transition intensity for atmosphere streak boost
     let transitionBoost = 0;
@@ -608,6 +670,7 @@
 
     // Scene 6: Full-Screen Edge-to-Edge Widescreen Video Finale
     updateScene6Video(p);
+    syncAudioAndVideoLabels();
 
     // Hide particle atmosphere once Scene 6 video fully takes over (video has native particles)
     if (atmosphereCanvas) {
@@ -667,6 +730,7 @@
     for (const el of document.querySelectorAll(selector)) {
       if (el.closest("dialog:not([open])")) continue;
       if (el.closest(".stage-loader")) continue;
+      if (el.hidden) continue;
       const text = (el.innerText || el.textContent || "").trim();
       if (!text) continue;
 
@@ -780,7 +844,11 @@
           videoEl.seekable && videoEl.seekable.length > 0
             ? videoEl.seekable.end(videoEl.seekable.length - 1)
             : dur;
-        const clampedTime = clamp(Math.min(targetSec, maxSeek > 0.2 ? maxSeek - 0.1 : targetSec), 0.1, Math.max(0.1, dur - 0.2));
+        const clampedTime = clamp(
+          Math.min(targetSec, maxSeek > 0.2 ? maxSeek - 0.1 : targetSec),
+          0.1,
+          Math.max(0.1, dur - 0.2)
+        );
         if (Math.abs(videoEl.currentTime - clampedTime) < 0.05 && videoEl.readyState >= 2) {
           onFrameReady();
           return;
@@ -847,17 +915,8 @@
     setTimeout(next, 250);
   }
 
-  // Dialog & Scene 6 Playback Controls Wiring
-  function wireDialogsAndVideo() {
-    function openFilmModal() {
-      if (!filmDialog || filmDialog.open) return;
-      if (finaleVideoEl && !finaleVideoEl.paused) finaleVideoEl.pause();
-      filmDialog.showModal();
-      if (filmVideo && !isReducedMotion()) {
-        filmVideo.play().catch(() => {});
-      }
-    }
-
+  // Species Atlas Modal & Audio / Scene 6 Playback Controls Wiring
+  function wireControlsAndAtlas() {
     function openAtlasModal() {
       if (!atlasDialog || atlasDialog.open) return;
       if (finaleVideoEl && !finaleVideoEl.paused) finaleVideoEl.pause();
@@ -867,9 +926,6 @@
 
     function closeDialog(dlg) {
       if (!dlg || !dlg.open) return;
-      if (dlg === filmDialog && filmVideo) {
-        filmVideo.pause();
-      }
       if (dlg === atlasDialog && atlasViewer) {
         atlasViewer.stop();
       }
@@ -880,20 +936,8 @@
     if (brandHomeBtn) {
       brandHomeBtn.addEventListener("click", () => scrollToP(0, true));
     }
-    if (headerFilmBtn) headerFilmBtn.addEventListener("click", openFilmModal);
-    if (headerAtlasBtn) headerAtlasBtn.addEventListener("click", openAtlasModal);
-
-    // Scene 5 CTA scrolls smoothly into Scene 6 full-screen video & enables audio
-    if (finaleFilmBtn) {
-      finaleFilmBtn.addEventListener("click", () => {
-        userPausedFinaleVideo = false;
-        if (finaleVideoEl) {
-          finaleVideoEl.muted = false;
-          finaleVideoEl.play().catch(() => {});
-          syncVideoControlLabels();
-        }
-        scrollToP(0.96, true);
-      });
+    if (openAtlasBtn) {
+      openAtlasBtn.addEventListener("click", openAtlasModal);
     }
 
     if (videoPlayBtn && finaleVideoEl) {
@@ -905,17 +949,21 @@
           userPausedFinaleVideo = true;
           finaleVideoEl.pause();
         }
-        syncVideoControlLabels();
+        syncAudioAndVideoLabels();
       });
     }
 
-    if (videoSoundBtn && finaleVideoEl) {
-      videoSoundBtn.addEventListener("click", () => {
-        finaleVideoEl.muted = !finaleVideoEl.muted;
-        if (!finaleVideoEl.muted && finaleVideoEl.paused && !userPausedFinaleVideo) {
-          finaleVideoEl.play().catch(() => {});
+    if (siteSoundBtn && siteAudio) {
+      siteSoundBtn.addEventListener("click", () => {
+        if (siteAudio.paused || siteAudio.muted || userMutedAudio) {
+          userMutedAudio = false;
+          siteAudio.muted = false;
+          siteAudio.play().catch(() => {});
+        } else {
+          userMutedAudio = true;
+          siteAudio.pause();
         }
-        syncVideoControlLabels();
+        syncAudioAndVideoLabels();
       });
     }
 
@@ -923,18 +971,16 @@
       btn.addEventListener("click", () => closeDialog(btn.closest("dialog")));
     }
 
-    for (const dlg of [filmDialog, atlasDialog]) {
-      if (!dlg) continue;
-      dlg.addEventListener("cancel", () => {
-        if (dlg === filmDialog && filmVideo) filmVideo.pause();
-        if (dlg === atlasDialog && atlasViewer) atlasViewer.stop();
+    if (atlasDialog) {
+      atlasDialog.addEventListener("cancel", () => {
+        if (atlasViewer) atlasViewer.stop();
       });
-      dlg.addEventListener("click", (e) => {
-        if (e.target === dlg) closeDialog(dlg);
+      atlasDialog.addEventListener("click", (e) => {
+        if (e.target === atlasDialog) closeDialog(atlasDialog);
       });
     }
 
-    // Build interactive 8-specimen thumbnail strip
+    // Build interactive 8-species thumbnail strip
     if (atlasThumbs && window.JPSpecimenAtlasViewer) {
       const catalog = window.JPSpecimenAtlasViewer.getCatalog();
       atlasThumbs.innerHTML = "";
@@ -996,37 +1042,6 @@
     }
   }
 
-  // Scene 4 Interactive Prismatic Lab Wiring
-  function wirePrismaticLab() {
-    if (labAngleSlider && labAngleOut) {
-      labAngleSlider.addEventListener("input", () => {
-        const deg = parseInt(labAngleSlider.value, 10);
-        labAngleOut.textContent = `${deg}°`;
-        if (atmosphere) atmosphere.setLabParams({ angleDeg: deg });
-      });
-    }
-
-    if (labIntensitySlider && labIntensityOut) {
-      labIntensitySlider.addEventListener("input", () => {
-        const pct = parseInt(labIntensitySlider.value, 10);
-        labIntensityOut.textContent = `${pct}%`;
-        if (atmosphere) atmosphere.setLabParams({ intensity: pct / 100 });
-      });
-    }
-
-    for (const radio of labPulseInputs) {
-      radio.addEventListener("change", () => {
-        if (!radio.checked) return;
-        if (atmosphere) {
-          atmosphere.setLabParams({ pulseMode: radio.value });
-          if (radio.value === "burst") {
-            atmosphere.triggerFlashBurst(0.66, 0.5, 1.0);
-          }
-        }
-      });
-    }
-  }
-
   // Pointer parallax & click-to-flash smear bursts
   function wireInputs() {
     window.addEventListener(
@@ -1066,7 +1081,7 @@
       if (SCREENSHOT_MODE || isReducedMotion() || currentP >= VIDEO_TRANS.start) return;
       if (
         e.target.closest(
-          "button, a, input, label, dialog, .story-beat, .site-header, .video-controls"
+          "button, a, input, label, dialog, .story-beat, .site-header, .stage-controls"
         )
       ) {
         return;
@@ -1130,9 +1145,9 @@
 
   // Deterministic Bootstrap
   async function boot() {
-    wireDialogsAndVideo();
-    wirePrismaticLab();
+    wireControlsAndAtlas();
     wireInputs();
+    initSiteAudio();
 
     if (URL_P !== null) {
       currentP = URL_P;

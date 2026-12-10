@@ -1,4 +1,4 @@
-/* JP Butterflies - 4K Multi-Plane 2.5D Parallax Stylesheet
+/* Butterflies - 4K Multi-Plane 2.5D Parallax Stylesheet
  * Typography: Geist Serif display + Geist body with tabular-nums
  * Strict 3-size body scale below hero: --text-heading, --text-body, --text-sm
  * Off-void ground (#050608) and crisp flash ink (#f2f4f7)
@@ -134,7 +134,7 @@ body.screenshot-mode .stage-loader {
   }
 }
 
-/* Minimal Bar-Free Corner Header (Hidden at p = 0, revealed on scroll) */
+/* Minimal Bar-Free Top-Left Wordmark Header (Hidden at p = 0, revealed on scroll) */
 .site-header {
   position: fixed;
   top: 0;
@@ -143,7 +143,7 @@ body.screenshot-mode .stage-loader {
   z-index: 50;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   padding: clamp(1.25rem, 2.8dvh, 2.25rem) clamp(1.25rem, 3.6vw, 3.5rem) 0;
   pointer-events: none;
   opacity: 1;
@@ -201,14 +201,7 @@ body.screenshot-mode .stage-loader {
   border-radius: 4px;
 }
 
-.header-actions {
-  pointer-events: auto;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-/* Buttons (Strict 3-size body typography: --text-body for primary/secondary buttons, sentence case) */
+/* Buttons (Sentence case, clean high-contrast states) */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -259,7 +252,7 @@ body.screenshot-mode .stage-loader {
 }
 
 .btn-secondary:hover {
-  background-color: rgba(18, 23, 33, 0.96);
+  background-color: rgba(18, 23, 33, 0.98);
   border-color: var(--ink-primary);
 }
 
@@ -396,24 +389,29 @@ body.screenshot-mode .stage-loader {
   pointer-events: none;
 }
 
-.video-controls {
+/* Subtle Bottom-Right Sound & Scene 6 Playback Controls */
+.stage-controls {
   position: fixed;
   right: clamp(1.25rem, 3.6vw, 3.5rem);
   bottom: clamp(1.25rem, 3.2dvh, 2.5rem);
   z-index: 45;
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.65rem;
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
   transition: opacity 220ms var(--ease-out), visibility 220ms var(--ease-out);
 }
 
-.video-controls.is-visible {
+.stage-controls.is-visible {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
+}
+
+.is-hidden-ctrl[hidden] {
+  display: none;
 }
 
 /* Story Copy Stage */
@@ -437,21 +435,6 @@ body.screenshot-mode .stage-loader {
 .story-beat.is-visible {
   visibility: visible;
   pointer-events: auto;
-}
-
-/* Optional generously feathered natural contrast helper (zero visible box edge) */
-.story-beat.needs-feather::before {
-  content: "";
-  position: absolute;
-  inset: -4.5rem -5.5rem;
-  z-index: -1;
-  pointer-events: none;
-  background: radial-gradient(
-    closest-side,
-    rgba(5, 6, 8, 0.72) 0%,
-    rgba(5, 6, 8, 0.44) 52%,
-    rgba(5, 6, 8, 0) 100%
-  );
 }
 
 .story-beat h2 {
@@ -479,23 +462,13 @@ body.screenshot-mode .stage-loader {
 .beat-left {
   left: clamp(2rem, 6vw, 6.25rem);
   top: clamp(5.75rem, 20dvh, 13.5rem);
-  width: min(32rem, 35vw);
+  width: min(31rem, 33vw);
 }
 
 .beat-right {
   right: clamp(2rem, 6vw, 6.25rem);
   top: clamp(5.5rem, 17dvh, 11.5rem);
   width: min(31rem, 35vw);
-}
-
-.beat-lab {
-  left: clamp(2rem, 5.5vw, 5.5rem);
-  top: clamp(5rem, 13.5dvh, 9.25rem);
-  width: min(28.5rem, 30vw);
-}
-
-.beat-lab h2 {
-  margin-bottom: clamp(0.55rem, 1.3dvh, 0.9rem);
 }
 
 .beat-center-top {
@@ -533,17 +506,7 @@ body.screenshot-mode .stage-loader {
   gap: 0.85rem;
 }
 
-/* Scene 4 Interactive Prismatic Lab (Inline Non-Button Controls) */
-.lab-controls {
-  margin-top: clamp(0.85rem, 1.8dvh, 1.35rem);
-  padding-top: clamp(0.75rem, 1.5dvh, 1.05rem);
-  border-top: 1px solid var(--border-subtle);
-  display: flex;
-  flex-direction: column;
-  gap: clamp(0.65rem, 1.3dvh, 0.95rem);
-  max-width: 22.5rem;
-}
-
+/* Species Atlas Range Controls (Inside Dialog) */
 .lab-row {
   display: flex;
   flex-direction: column;
@@ -612,65 +575,7 @@ body.screenshot-mode .stage-loader {
   outline-offset: 4px;
 }
 
-.lab-fieldset {
-  border: none;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.lab-fieldset legend {
-  padding: 0;
-}
-
-/* Connected Segmented Radio Control */
-.segmented-control {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  background-color: rgba(12, 15, 20, 0.86);
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  padding: 3px;
-  gap: 3px;
-}
-
-.segmented-control input[type="radio"] {
-  position: absolute;
-  opacity: 0;
-  width: 1px;
-  height: 1px;
-  pointer-events: none;
-}
-
-.segmented-control label {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 2.15rem;
-  border-radius: 4px;
-  font-size: var(--text-sm);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-muted);
-  cursor: pointer;
-  user-select: none;
-  transition:
-    background-color 160ms var(--ease-out),
-    color 160ms var(--ease-out);
-}
-
-.segmented-control input[type="radio"]:checked + label {
-  background-color: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 600;
-}
-
-.segmented-control input[type="radio"]:focus-visible + label {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-/* Native Dialog Modals */
+/* Native Dialog Modal (Species Atlas) */
 .modal-dialog {
   margin: auto;
   padding: 0;
@@ -688,10 +593,6 @@ body.screenshot-mode .stage-loader {
 .modal-dialog::backdrop {
   background-color: rgba(5, 6, 8, 0.82);
   backdrop-filter: blur(12px);
-}
-
-.film-dialog {
-  max-width: min(92vw, 66rem);
 }
 
 .dialog-shell {
@@ -720,25 +621,6 @@ body.screenshot-mode .stage-loader {
   color: var(--ink-primary);
 }
 
-.film-frame {
-  width: 100%;
-  display: grid;
-  place-items: center;
-  background-color: var(--bg-void);
-  border-radius: 8px;
-  overflow: hidden;
-  border: 1px solid var(--border-subtle);
-}
-
-.film-video {
-  display: block;
-  width: 100%;
-  max-height: 66dvh;
-  aspect-ratio: 16 / 9;
-  object-fit: contain;
-  background-color: var(--bg-void);
-}
-
 .dialog-caption {
   font-size: var(--text-sm);
   color: var(--ink-muted);
@@ -747,7 +629,7 @@ body.screenshot-mode .stage-loader {
   font-variant-numeric: tabular-nums;
 }
 
-/* Specimen Atlas Layout */
+/* Species Atlas Layout */
 .atlas-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
@@ -897,34 +779,28 @@ body.screenshot-mode .stage-loader {
     line-height: 0.96;
   }
 
-  .video-controls {
+  .site-header {
+    padding: 0.9rem 1rem 0;
+  }
+
+  .brand-mark {
+    font-size: 1.15rem;
+  }
+
+  .stage-controls {
     right: 1rem;
     bottom: 1.25rem;
     gap: 0.5rem;
   }
 
-  .site-header {
-    padding: 0.9rem 0.9rem 0;
-    gap: 0.5rem;
-  }
-
-  .brand-mark {
-    font-size: 1.125rem;
-  }
-
-  .header-actions {
-    gap: 0.4rem;
-  }
-
   .btn {
-    padding: 0.45rem 0.7rem;
-    min-height: 2.25rem;
+    padding: 0.45rem 0.85rem;
+    min-height: 2.3rem;
   }
 
   .story-beat,
   .beat-left,
   .beat-right,
-  .beat-lab,
   .beat-center-top,
   .beat-finale {
     left: 1.25rem;
@@ -957,10 +833,6 @@ body.screenshot-mode .stage-loader {
 
   .beat-center-top .beat-actions {
     justify-content: flex-start;
-  }
-
-  .lab-controls {
-    max-width: 100%;
   }
 
   .atlas-thumbs {
