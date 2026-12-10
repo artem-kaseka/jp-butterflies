@@ -6,7 +6,7 @@
     <title>Butterflies</title>
     <meta
       name="description"
-      content="Scroll-driven 4K 2.5D parallax showcase of direct-flash macro butterflies, prismatic 30-degree diagonal smears, an interactive WebGL2 specimen atlas, and a full-screen 60fps widescreen film."
+      content="Scroll-driven 4K 2.5D parallax exploration of real butterflies and moths, structural iridescence, migration, ultraviolet vision, an interactive 3D species atlas, and a full-screen widescreen film."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -24,6 +24,13 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
+    <audio
+      id="site-audio"
+      src="assets/audio/soundtrack.m4a"
+      loop
+      preload="auto"
+    ></audio>
+
     <div id="stage-loader" class="stage-loader" aria-hidden="true">
       <div class="loader-inner">
         <span class="loader-wordmark">Butterflies</span>
@@ -40,15 +47,6 @@
       >
         Butterflies
       </button>
-
-      <div class="header-actions">
-        <button type="button" id="header-atlas-btn" class="btn btn-secondary">
-          Specimen atlas
-        </button>
-        <button type="button" id="header-film-btn" class="btn btn-primary">
-          Watch film
-        </button>
-      </div>
     </header>
 
     <main id="stage-viewport" class="stage-viewport" aria-label="Butterflies parallax story">
@@ -92,12 +90,12 @@
           />
         </section>
 
-        <!-- Scene 2: Macro Morpho Iridescence -->
+        <!-- Scene 2: Macro Morpho Structural Iridescence -->
         <section
           id="scene-2"
           class="scene"
           data-scene="2"
-          aria-label="Macro Morpho iridescence"
+          aria-label="Morpho structural iridescence"
         >
           <img
             id="s2-scene"
@@ -121,12 +119,12 @@
           />
         </section>
 
-        <!-- Scene 3: Nocturnal Chromatic Trio -->
+        <!-- Scene 3: Nocturnal Moths & Migration -->
         <section
           id="scene-3"
           class="scene"
           data-scene="3"
-          aria-label="Nocturnal chromatic trio"
+          aria-label="Nocturnal moths and migration"
         >
           <img
             id="s3-scene"
@@ -150,18 +148,18 @@
           />
         </section>
 
-        <!-- Scene 4: Prismatic Diagonal Motion & Interactive Lab -->
+        <!-- Scene 4: Perception & Vortex Wing Lift -->
         <section
           id="scene-4"
           class="scene"
           data-scene="4"
-          aria-label="Prismatic diagonal motion lab"
+          aria-label="Butterfly perception and flight mechanics"
         >
           <img
             id="s4-scene"
             class="layer layer-scene"
             src="assets/layers/s4-scene.webp"
-            alt="Butterfly swarm streaking diagonally across nocturnal space with RGB dispersion"
+            alt="Five flash-lit butterflies and moths banked diagonally in mid-flight"
           />
           <img
             id="s4-mid"
@@ -179,18 +177,18 @@
           />
         </section>
 
-        <!-- Scene 5: Nocturnal Constellation Chapter -->
+        <!-- Scene 5: Lepidoptera Diversity & Acoustic Scales -->
         <section
           id="scene-5"
           class="scene"
           data-scene="5"
-          aria-label="Nocturnal constellation"
+          aria-label="Lepidoptera diversity and acoustic wing scales"
         >
           <img
             id="s5-scene"
             class="layer layer-scene"
             src="assets/layers/s5-scene.webp"
-            alt="Lush diagonal nocturnal cluster of eight flash-lit butterflies and moths"
+            alt="Lush nocturnal constellation of flash-lit butterflies and moths"
           />
           <img
             id="s5-mid"
@@ -217,7 +215,7 @@
         id="scene-6"
         class="scene-video"
         data-scene="6"
-        aria-label="Full-screen 60fps widescreen film"
+        aria-label="Full-screen widescreen butterfly film"
       >
         <video
           id="finale-fullscreen-video"
@@ -229,32 +227,34 @@
           preload="none"
           aria-label="Butterflies 60fps widescreen nocturnal film"
         ></video>
-
-        <div
-          id="video-controls"
-          class="video-controls"
-          aria-label="Full-screen film playback controls"
-          aria-hidden="true"
-          inert
-        >
-          <button
-            type="button"
-            id="video-play-btn"
-            class="btn btn-secondary"
-            aria-pressed="false"
-          >
-            Pause
-          </button>
-          <button
-            type="button"
-            id="video-sound-btn"
-            class="btn btn-primary"
-            aria-pressed="false"
-          >
-            Sound off
-          </button>
-        </div>
       </section>
+
+      <!-- Minimal Bottom-Right Audio & Finale Playback Controls (Hidden at p = 0) -->
+      <div
+        id="stage-controls"
+        class="stage-controls"
+        aria-label="Audio and film controls"
+        aria-hidden="true"
+        inert
+      >
+        <button
+          type="button"
+          id="video-play-btn"
+          class="btn btn-secondary is-hidden-ctrl"
+          aria-pressed="false"
+          hidden
+        >
+          Pause
+        </button>
+        <button
+          type="button"
+          id="site-sound-btn"
+          class="btn btn-secondary"
+          aria-pressed="true"
+        >
+          Sound on
+        </button>
+      </div>
 
       <!-- Story Copy Overlays (Positioned inside verified calm dark copy pockets) -->
       <div class="copy-stage">
@@ -265,11 +265,11 @@
           aria-hidden="true"
           inert
         >
-          <h2>Direct flash reveals microscopic wing scales</h2>
+          <h2>Zero pigment creates electric Morpho blue</h2>
           <p>
-            Each Morpho wing bends raw frontal strobe light into electric blue
-            interference. Real macro plates preserve every dark vein and luminous
-            edge against nocturnal space.
+            Microscopic stacked chitin scales diffract light into electric blue
+            visible from half a kilometer away. The moment a Morpho folds its
+            wings, brown undersides vanish into forest shadow.
           </p>
         </article>
 
@@ -280,91 +280,28 @@
           aria-hidden="true"
           inert
         >
-          <h2>Eight real moths and butterflies collide</h2>
+          <h2>Starlight navigators built for epic journeys</h2>
           <p>
-            Blazing orange Monarchs, acid-lime Luna moths, and iridescent
-            Madagascan Sunsets share one pitch-dark stage. Every specimen keeps
-            its true flash exposure and physical wing silhouette.
+            Actias luna moths emerge without mouths and fly for one luminous
+            week under starlight. Monarchs cross 4,800 kilometers using an
+            internal sun-compass and magnetic receptors in their antennae.
           </p>
         </article>
 
         <article
           id="copy-4"
-          class="story-beat beat-left beat-lab"
+          class="story-beat beat-left"
           data-beat="4"
           aria-hidden="true"
           inert
         >
-          <h2>Dial the 30-degree prismatic smear live</h2>
+          <h2>Ultraviolet vision and vortex wing lift</h2>
           <p>
-            Every beat hit smears bright scales along a diagonal axis with RGB
-            dispersion. Tune the streak angle, dispersion strength, and wing
-            cadence directly on stage.
+            Butterflies taste nectar through sensors on their feet and see
+            ultraviolet flower patterns invisible to human eyes. By clapping
+            their wings together mid-flight, they generate lift vortices strong
+            enough to cross mountain ranges.
           </p>
-
-          <div class="lab-controls" aria-label="Prismatic atmosphere controls">
-            <div class="lab-row">
-              <div class="lab-label-line">
-                <label for="lab-angle" class="lab-label">Smear angle</label>
-                <output id="lab-angle-out" for="lab-angle" class="lab-value">30°</output>
-              </div>
-              <input
-                id="lab-angle"
-                class="lab-slider"
-                type="range"
-                min="15"
-                max="60"
-                step="1"
-                value="30"
-              />
-            </div>
-
-            <div class="lab-row">
-              <div class="lab-label-line">
-                <label for="lab-intensity" class="lab-label">Dispersion intensity</label>
-                <output id="lab-intensity-out" for="lab-intensity" class="lab-value">65%</output>
-              </div>
-              <input
-                id="lab-intensity"
-                class="lab-slider"
-                type="range"
-                min="0"
-                max="100"
-                step="1"
-                value="65"
-              />
-            </div>
-
-            <fieldset class="lab-fieldset">
-              <legend class="lab-label">Wing beat pulse</legend>
-              <div class="segmented-control" role="radiogroup" aria-label="Wing beat pulse">
-                <input
-                  type="radio"
-                  name="wing-pulse"
-                  id="pulse-rest"
-                  value="rest"
-                />
-                <label for="pulse-rest">Rest</label>
-
-                <input
-                  type="radio"
-                  name="wing-pulse"
-                  id="pulse-house"
-                  value="house"
-                  checked
-                />
-                <label for="pulse-house">128 BPM</label>
-
-                <input
-                  type="radio"
-                  name="wing-pulse"
-                  id="pulse-burst"
-                  value="burst"
-                />
-                <label for="pulse-burst">Burst</label>
-              </div>
-            </fieldset>
-          </div>
         </article>
 
         <article
@@ -374,14 +311,15 @@
           aria-hidden="true"
           inert
         >
-          <h2>Experience the full 60fps nocturnal film</h2>
+          <h2>Acoustic wing scales silence bat sonar</h2>
           <p>
-            Fifteen seconds of WebGL2 3D wing-flapping, stepped shutter shimmer,
-            and a custom 128 BPM house score rendered in widescreen.
+            Over 180,000 butterfly and moth species pollinate ecosystems across
+            every continent except Antarctica. Many nocturnal moths grow
+            specialized wing scales that absorb bat echolocation in mid-air.
           </p>
           <div class="beat-actions">
-            <button type="button" id="finale-film-btn" class="btn btn-primary">
-              Watch fullscreen
+            <button type="button" id="open-atlas-btn" class="btn btn-primary">
+              Species atlas
             </button>
           </div>
         </article>
@@ -391,51 +329,16 @@
     <!-- Scroll Track Spacer (6 scenes + 5 diagonal wipes) -->
     <div id="scroll-spacer" class="scroll-spacer" aria-hidden="true"></div>
 
-    <!-- Native Dialog 1: 60fps Widescreen Film Screening Room -->
-    <dialog id="film-dialog" class="modal-dialog film-dialog" aria-labelledby="film-dialog-title">
-      <div class="dialog-shell">
-        <div class="dialog-header">
-          <h2 id="film-dialog-title">Butterflies 60fps film</h2>
-          <button
-            type="button"
-            class="btn btn-secondary dialog-close"
-            data-close-dialog
-            aria-label="Close film player"
-          >
-            Close
-          </button>
-        </div>
-
-        <div class="film-frame">
-          <video
-            id="film-video"
-            class="film-video"
-            src="./demo/butterflies-widescreen.mp4"
-            controls
-            playsinline
-            preload="none"
-          ></video>
-        </div>
-
-        <div class="film-meta">
-          <p class="dialog-caption">
-            1920x1080 widescreen at 60 fps with stereo 128 BPM house soundtrack.
-            Press space to pause or click fullscreen for cinema playback.
-          </p>
-        </div>
-      </div>
-    </dialog>
-
-    <!-- Native Dialog 2: Interactive 3D WebGL2 Specimen Atlas -->
+    <!-- Native Dialog: Interactive 3D WebGL2 Species Atlas -->
     <dialog id="atlas-dialog" class="modal-dialog atlas-dialog" aria-labelledby="atlas-dialog-title">
       <div class="dialog-shell atlas-shell">
         <div class="dialog-header">
-          <h2 id="atlas-dialog-title">Specimen atlas</h2>
+          <h2 id="atlas-dialog-title">Species atlas</h2>
           <button
             type="button"
             class="btn btn-secondary dialog-close"
             data-close-dialog
-            aria-label="Close specimen atlas"
+            aria-label="Close species atlas"
           >
             Close
           </button>
@@ -449,11 +352,11 @@
                 class="atlas-canvas"
                 width="760"
                 height="760"
-                aria-label="Interactive 3D flapping butterfly specimen viewer"
+                aria-label="Interactive 3D flapping butterfly species viewer"
               ></canvas>
             </div>
             <p class="dialog-caption atlas-hint">
-              Move pointer across the stage to tilt wing angle in 3D, or click to trigger a flash smear burst.
+              Move pointer across the stage to tilt wing angle in 3D, or click to trigger a flash burst.
             </p>
           </div>
 
@@ -502,7 +405,7 @@
               id="atlas-thumbs"
               class="atlas-thumbs"
               role="radiogroup"
-              aria-label="Select butterfly or moth specimen"
+              aria-label="Select butterfly or moth species"
             ></div>
           </div>
         </div>
