@@ -1,6 +1,6 @@
-/* JP Butterflies - Interactive WebGL2 3D Wing-Flapping & Prismatic Smear Specimen Viewer
- * Ported from the project's 3D perspective butterfly & 30-deg diagonal smear shaders,
- * with graceful 2D canvas fallback when WebGL2 is unavailable.
+/* Butterflies - Full-Bleed WebGL2 3D Wing-Flapping & Thin-Film Structural Iridescence Viewer
+ * True WebGL depth testing, wide +-1.05 rad 3D yaw, view-angle thin-film Morpho iridescence
+ * (electric cyan -> deep cobalt -> ultraviolet -> emerald), touch drag, and 30-deg smear post pass.
  */
 
 (function (global) {
@@ -9,59 +9,75 @@
   const SPECIMEN_CATALOG = [
     {
       id: "morpho_a",
-      name: "Blue Morpho (Dorsal)",
-      latin: "Morpho menelaus, 120-150 mm",
+      name: "Blue Morpho",
+      latin: "Morpho menelaus",
+      span: "120-150 mm",
       short: "Morpho A",
-      desc: "Structural photonic scales diffract direct strobe flash into electric cyan interference without blue pigment.",
+      iridescence: 1.0,
+      desc: "Tilt the wing to watch zero-pigment chitin ridges shift from electric cyan through cobalt and ultraviolet to emerald.",
     },
     {
       id: "morpho_b",
       name: "Blue Morpho (Banked)",
-      latin: "Morpho menelaus, 120-150 mm",
+      latin: "Morpho menelaus",
+      span: "120-150 mm",
       short: "Morpho B",
-      desc: "Angled forewings shift from sapphire to metallic turquoise across each wingbeat under direct frontal flash.",
+      iridescence: 1.0,
+      desc: "Angled photonic lamellae diffract strobe flash across the blue-violet spectrum while brown undersides vanish when folded.",
     },
     {
       id: "monarch",
       name: "Monarch Butterfly",
-      latin: "Danaus plexippus, 89-102 mm",
+      latin: "Danaus plexippus",
+      span: "89-102 mm",
       short: "Monarch",
-      desc: "High-contrast burnt-orange membranes laced with jet-black veins and crisp white marginal spots.",
+      iridescence: 0.0,
+      desc: "Migrates 4,800 kilometers using a time-compensated sun-compass and light-sensitive magnetic receptors in its antennae.",
     },
     {
       id: "luna_moth",
       name: "Luna Moth",
-      latin: "Actias luna, 114-178 mm",
+      latin: "Actias luna",
+      span: "114-178 mm",
       short: "Luna",
-      desc: "Acid-lime hindwings taper into long twisted tails that catch sharp specular flash highlights.",
+      iridescence: 0.12,
+      desc: "Emerges without a mouth to fly for one luminous week; long twisted hindwing tails deflect bat echolocation pulses.",
     },
     {
       id: "sunset_moth",
       name: "Madagascan Sunset Moth",
-      latin: "Chrysiridia rhipheus, 70-90 mm",
+      latin: "Chrysiridia rhipheus",
+      span: "70-90 mm",
       short: "Sunset",
-      desc: "Curved multilayer scales produce full-spectrum emerald, gold, crimson, and violet iridescence.",
+      iridescence: 0.65,
+      desc: "Curved multilayer scales bounce light twice between adjacent ridges, generating emerald, gold, crimson, and violet interference.",
     },
     {
       id: "pale_moth",
       name: "Giant Leopard Moth",
-      latin: "Hypercompe scribonia, 57-91 mm",
+      latin: "Hypercompe scribonia",
+      span: "57-91 mm",
       short: "Leopard",
-      desc: "Porcelain-white forewings stamped with crisp hollow indigo-black rings under frontal strobe flash.",
+      iridescence: 0.18,
+      desc: "Porcelain-white forewings stamped with hollow indigo rings reveal a flash of iridescent blue abdomen scales when startled.",
     },
     {
       id: "rosy_moth",
       name: "Rosy Maple Moth",
-      latin: "Dryocampa rubicunda, 32-55 mm",
+      latin: "Dryocampa rubicunda",
+      span: "32-55 mm",
       short: "Rosy Maple",
-      desc: "Velvety rose-magenta and butter-yellow wooly thorax glowing vividly against nocturnal shadow.",
+      iridescence: 0.0,
+      desc: "Dense wooly rose and yellow thorax fur muffles ultrasonic reflections in mid-air during nocturnal maple canopy flights.",
     },
     {
       id: "swallowtail",
       name: "Eastern Tiger Swallowtail",
-      latin: "Papilio glaucus, 79-140 mm",
+      latin: "Papilio glaucus",
+      span: "79-140 mm",
       short: "Swallowtail",
-      desc: "Bold sulfur-yellow forewings striped with tiger bands and sapphire-orange hindwing crescents.",
+      iridescence: 0.15,
+      desc: "Powerful forewing clap-and-fling strokes spin low-pressure vortices that lift it smoothly over ridgelines and treetops.",
     },
   ];
 
@@ -70,6 +86,7 @@
     in vec2 aGrid;
 
     uniform float uScale;
+    uniform float uAspect;
     uniform float uRot;
     uniform float uFlap;
     uniform float uFlapVel;
@@ -79,6 +96,7 @@
     out vec2 vUv;
     out float vFlashDot;
     out float vWingDist;
+    out float vNdV;
 
     void main() {
       vUv = vec2(aGrid.x * 0.5 + 0.5, 1.0 - (aGrid.y * 0.5 + 0.5));
@@ -98,28 +116,38 @@
       float bz = 0.945 * wing * s;
       float by = aGrid.y - 0.04 * wing * s;
 
-      // Interactive pointer yaw around Y
+      // Local wing surface normal before global yaw/tilt
+      vec3 nLocal = normalize(vec3(-side * s * wing, 0.04 * s, max(0.22, c)));
+
+      // Interactive yaw around Y (+-1.05 rad)
       float cy = cos(uYawY);
       float sy = sin(uYawY);
       float px2 = bx * cy + bz * sy;
       float pz2 = -bx * sy + bz * cy;
+      vec3 n2 = vec3(nLocal.x * cy + nLocal.z * sy, nLocal.y, -nLocal.x * sy + nLocal.z * cy);
 
-      // Interactive pointer tilt around X
+      // Interactive tilt around X
       float ct = cos(uTiltX);
       float st = sin(uTiltX);
       float py3 = by * ct - pz2 * st;
       float pz3 = by * st + pz2 * ct;
+      vec3 n3 = normalize(vec3(n2.x, n2.y * ct - n2.z * st, n2.y * st + n2.z * ct));
 
-      float camDist = 3.1;
-      float persp = camDist / (camDist - pz3 * 0.56);
+      float camDist = 3.15;
+      float persp = camDist / (camDist - pz3 * 0.58);
       vec2 proj = vec2(px2, py3) * persp;
 
       float cr = cos(uRot);
       float sr = sin(uRot);
       vec2 rotP = vec2(proj.x * cr - proj.y * sr, proj.x * sr + proj.y * cr);
 
-      gl_Position = vec4(rotP * uScale, 0.0, 1.0);
-      vFlashDot = clamp(c, 0.30, 1.0);
+      // Preserve true 1:1 natural butterfly proportions across widescreen or portrait viewports
+      vec2 aspectAdj = uAspect >= 1.0 ? vec2(rotP.x / uAspect, rotP.y) : vec2(rotP.x, rotP.y * uAspect);
+      float ndcZ = clamp(-pz3 * 0.22, -0.95, 0.95);
+      gl_Position = vec4(aspectAdj * uScale, ndcZ, 1.0);
+
+      vFlashDot = clamp(abs(n3.z), 0.22, 1.0);
+      vNdV = clamp(abs(n3.z) - abs(uYawY) * 0.16, 0.0, 1.0);
       vWingDist = wing;
     }
   `;
@@ -129,27 +157,58 @@
     in vec2 vUv;
     in float vFlashDot;
     in float vWingDist;
+    in float vNdV;
 
     uniform sampler2D uTex;
     uniform float uFlashBoost;
+    uniform float uIridescent;
+    uniform float uYawY;
+    uniform float uTiltX;
 
     out vec4 fragColor;
 
+    // Thin-film interference palette: electric cyan -> deep cobalt -> ultraviolet -> emerald
+    vec3 thinFilmSpectrum(float phase) {
+      vec3 cyan = vec3(0.09, 0.86, 1.00);
+      vec3 cobalt = vec3(0.11, 0.36, 1.00);
+      vec3 ultra = vec3(0.52, 0.24, 1.00);
+      vec3 emerald = vec3(0.16, 0.92, 0.68);
+
+      float p = clamp(phase, 0.0, 1.0);
+      if (p < 0.35) {
+        return mix(emerald, cyan, p / 0.35);
+      } else if (p < 0.72) {
+        return mix(cyan, cobalt, (p - 0.35) / 0.37);
+      }
+      return mix(cobalt, ultra, (p - 0.72) / 0.28);
+    }
+
     void main() {
       vec4 tex = texture(uTex, vUv);
-      if (tex.a < 0.02) discard;
+      if (tex.a < 0.04) discard;
 
       vec3 col = tex.rgb;
-      float specAngle = pow(clamp(vFlashDot, 0.0, 1.0), 1.35);
-      float flashMod = mix(0.84, 1.1, specAngle) * (1.0 + uFlashBoost * 0.22 * vWingDist);
-      col = pow(max(col, 0.0), vec3(1.14)) * 1.06 * flashMod;
+      float specAngle = pow(clamp(vFlashDot, 0.0, 1.0), 1.25);
+      float flashMod = mix(0.82, 1.12, specAngle) * (1.0 + uFlashBoost * 0.22 * vWingDist);
+      col = pow(max(col, 0.0), vec3(1.12)) * 1.06 * flashMod;
+
+      // Real view-angle thin-film structural iridescence on chitin wing scales
+      if (uIridescent > 0.01) {
+        float blueMask = smoothstep(0.06, 0.42, tex.b - tex.r * 0.55) * smoothstep(0.12, 0.55, max(tex.b, tex.g));
+        float grazing = 1.0 - clamp(vNdV, 0.0, 1.0);
+        float tiltShift = clamp(0.32 + grazing * 0.88 + abs(uYawY) * 0.32 - uTiltX * 0.25, 0.0, 1.0);
+        vec3 filmCol = thinFilmSpectrum(tiltShift);
+        float lum = dot(col, vec3(0.299, 0.587, 0.114));
+        float shiftStrength = uIridescent * blueMask * clamp(0.22 + grazing * 0.95 + abs(uYawY) * 0.45, 0.0, 0.92);
+        col = mix(col, filmCol * max(lum * 1.48, 0.26), shiftStrength);
+      }
 
       float luma = dot(col, vec3(0.299, 0.587, 0.114));
-      col = mix(vec3(luma), col, 1.22);
+      col = mix(vec3(luma), col, 1.2);
 
       float mx = max(col.r, max(col.g, col.b));
       if (mx > 0.90) {
-        float mapped = 0.90 + (mx - 0.90) / (1.0 + (mx - 0.90) * 3.2);
+        float mapped = 0.90 + (mx - 0.90) / (1.0 + (mx - 0.90) * 3.0);
         col *= mapped / mx;
       }
 
@@ -172,6 +231,7 @@
     in vec2 vUv;
 
     uniform sampler2D uScene;
+    uniform float uAspect;
     uniform float uSmearLen;
     uniform float uRgbSplit;
     uniform float uFlashHit;
@@ -179,54 +239,50 @@
 
     out vec4 fragColor;
 
-    const vec2 DIAG = vec2(0.8660254, -0.5);
-
-    vec3 sampleSafe(vec2 uv) {
-      if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec3(0.0);
-      return texture(uScene, uv).rgb;
-    }
-
-    float hash12(vec2 p) {
-      vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-      p3 += dot(p3, p3.yzx + 33.33);
-      return fract((p3.x + p3.y) * p3.z);
+    vec4 sampleSafe(vec2 uv) {
+      if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec4(0.0);
+      return texture(uScene, uv);
     }
 
     void main() {
       vec2 uv = vUv;
-      vec3 core;
-      core.r = sampleSafe(uv + DIAG * (uRgbSplit * 0.45)).r;
-      core.g = sampleSafe(uv).g;
-      core.b = sampleSafe(uv - DIAG * (uRgbSplit * 0.45)).b;
+      // Pixel-space true 30-degree top-left to bottom-right diagonal vector
+      vec2 diag = normalize(vec2(0.8660254 / max(uAspect, 0.5), -0.5));
 
-      const int TAPS = 18;
+      vec4 cG = sampleSafe(uv);
+      vec4 cR = sampleSafe(uv + diag * (uRgbSplit * 0.45));
+      vec4 cB = sampleSafe(uv - diag * (uRgbSplit * 0.45));
+      vec3 core = vec3(cR.r, cG.g, cB.b);
+      float coreAlpha = max(cG.a, max(cR.a, cB.a) * 0.72);
+
+      const int TAPS = 14;
       vec3 smearAcc = vec3(0.0);
+      float smearAlpha = 0.0;
       float wAcc = 0.0;
 
       for (int i = 0; i < TAPS; i++) {
         float fi = (float(i) + 0.5) / float(TAPS);
         float s = fi * 2.0 - 1.0;
         float dist = abs(s);
-        float w = exp(-dist * 2.4);
-        vec2 off = DIAG * (s * uSmearLen);
+        float w = exp(-dist * 2.5);
+        vec2 off = diag * (s * uSmearLen);
         float disp = uRgbSplit * (0.8 + dist * 1.4);
 
-        vec3 sR = sampleSafe(uv + off + DIAG * disp);
-        vec3 sG = sampleSafe(uv + off);
-        vec3 sB = sampleSafe(uv + off - DIAG * disp);
+        vec4 sR = sampleSafe(uv + off + diag * disp);
+        vec4 sG = sampleSafe(uv + off);
+        vec4 sB = sampleSafe(uv + off - diag * disp);
         smearAcc += vec3(sR.r, sG.g, sB.b) * w;
+        smearAlpha += max(sG.a, max(sR.a, sB.a)) * w;
         wAcc += w;
       }
       smearAcc /= max(wAcc, 0.001);
+      smearAlpha /= max(wAcc, 0.001);
 
-      vec3 col = core + smearAcc * (0.52 + uFlashHit * 0.9);
-      col += vec3(0.02, 0.024, 0.032);
+      float smearMix = 0.45 + uFlashHit * 0.85;
+      vec3 col = core + smearAcc * smearMix;
+      float outAlpha = clamp(max(coreAlpha, smearAlpha * (0.55 + uFlashHit * 0.4)), 0.0, 1.0);
 
-      // Subtle photographic grain
-      float g = (hash12(gl_FragCoord.xy + fract(uTime * 17.0) * 100.0) - 0.5) * 0.045;
-      col += g;
-
-      fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+      fragColor = vec4(clamp(col, 0.0, 1.0), outAlpha);
     }
   `;
 
@@ -280,12 +336,13 @@
       this.elapsed = 0;
 
       this.bpm = 128;
-      this.smearAmt = 0.55;
+      this.smearAmt = 0.45;
       this.flashHit = 0;
       this.targetTiltX = 0.14;
       this.targetYawY = 0;
       this.tiltX = 0.14;
       this.yawY = 0;
+      this.dragging = false;
 
       this.activeId = SPECIMEN_CATALOG[0].id;
       this.images = new Map();
@@ -293,6 +350,8 @@
 
       this.gl = null;
       this.ctx2d = null;
+      this.fboW = 0;
+      this.fboH = 0;
       this._initRenderer();
       this._bindPointer();
     }
@@ -309,11 +368,16 @@
       return `./assets/specimens/${id}.webp`;
     }
 
+    _getActiveSpec() {
+      return SPECIMEN_CATALOG.find((s) => s.id === this.activeId) || SPECIMEN_CATALOG[0];
+    }
+
     _initRenderer() {
       let gl = null;
       try {
         gl = this.canvas.getContext("webgl2", {
-          alpha: false,
+          alpha: true,
+          depth: true,
           antialias: true,
           premultipliedAlpha: false,
         });
@@ -329,8 +393,7 @@
           this.progB = progB;
           this.progP = progP;
 
-          // Wing grid geometry (24x16 quads)
-          const gridData = buildGridMesh(24, 16);
+          const gridData = buildGridMesh(28, 18);
           this.gridVertCount = gridData.length / 2;
           this.gridVao = gl.createVertexArray();
           gl.bindVertexArray(this.gridVao);
@@ -341,7 +404,6 @@
           gl.enableVertexAttribArray(aGrid);
           gl.vertexAttribPointer(aGrid, 2, gl.FLOAT, false, 0, 0);
 
-          // Fullscreen quad for post pass
           const quad = new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]);
           this.quadVao = gl.createVertexArray();
           gl.bindVertexArray(this.quadVao);
@@ -353,61 +415,86 @@
           gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
           gl.bindVertexArray(null);
 
-          // Offscreen FBO for smear pass
-          this.fboSize = this.canvas.width || 760;
-          this.fboTex = gl.createTexture();
-          gl.bindTexture(gl.TEXTURE_2D, this.fboTex);
-          gl.texImage2D(
-            gl.TEXTURE_2D,
-            0,
-            gl.RGBA,
-            this.fboSize,
-            this.fboSize,
-            0,
-            gl.RGBA,
-            gl.UNSIGNED_BYTE,
-            null
-          );
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-
           this.fbo = gl.createFramebuffer();
-          gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
-          gl.framebufferTexture2D(
-            gl.FRAMEBUFFER,
-            gl.COLOR_ATTACHMENT0,
-            gl.TEXTURE_2D,
-            this.fboTex,
-            0
-          );
-          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          this.fboTex = gl.createTexture();
+          this.depthRb = gl.createRenderbuffer();
+          this.resize();
           return;
         }
       }
 
-      // Graceful 2D fallback
       this.gl = null;
       this.ctx2d = this.canvas.getContext("2d");
+      this.resize();
+    }
+
+    resize() {
+      const rect = this.canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(320, Math.round((rect.width || window.innerWidth) * dpr));
+      const h = Math.max(320, Math.round((rect.height || window.innerHeight * 0.72) * dpr));
+      if (this.canvas.width === w && this.canvas.height === h && this.fboW === w && this.fboH === h) {
+        return;
+      }
+      this.canvas.width = w;
+      this.canvas.height = h;
+      this.fboW = w;
+      this.fboH = h;
+
+      if (this.gl) {
+        const gl = this.gl;
+        gl.bindTexture(gl.TEXTURE_2D, this.fboTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+        gl.bindRenderbuffer(gl.RENDERBUFFER, this.depthRb);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.fboTex, 0);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.depthRb);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      }
+    }
+
+    _updatePointerFromEvent(e) {
+      const rect = this.canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const nx = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / rect.width) * 2 - 1));
+      const ny = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / rect.height) * 2 - 1));
+      this.targetYawY = nx * 1.05;
+      this.targetTiltX = 0.14 + ny * 0.48;
     }
 
     _bindPointer() {
+      this.canvas.addEventListener("pointerdown", (e) => {
+        this.dragging = true;
+        this._updatePointerFromEvent(e);
+        this.flashHit = 1.0;
+        if (this.canvas.setPointerCapture) {
+          try {
+            this.canvas.setPointerCapture(e.pointerId);
+          } catch (_) {}
+        }
+      });
+
       this.canvas.addEventListener("pointermove", (e) => {
-        const rect = this.canvas.getBoundingClientRect();
-        const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-        const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
-        this.targetYawY = nx * 0.45;
-        this.targetTiltX = 0.14 + ny * 0.36;
+        if (e.pointerType === "touch" && !this.dragging) return;
+        this._updatePointerFromEvent(e);
+      });
+
+      this.canvas.addEventListener("pointerup", () => {
+        this.dragging = false;
       });
 
       this.canvas.addEventListener("pointerleave", () => {
-        this.targetYawY = 0;
-        this.targetTiltX = 0.14;
-      });
-
-      this.canvas.addEventListener("click", () => {
-        this.flashHit = 1.0;
+        if (!this.dragging) {
+          this.targetYawY = 0;
+          this.targetTiltX = 0.14;
+        }
       });
     }
 
@@ -415,11 +502,10 @@
       if (this.images.has(id)) return;
       const img = new Image();
       img.crossOrigin = "anonymous";
-      const onLoaded = () => {
+      img.onload = () => {
         this.images.set(id, img);
         if (this.gl) this._uploadTexture(id, img);
       };
-      img.onload = onLoaded;
       img.onerror = () => {
         if (!img.dataset.triedFallback) {
           img.dataset.triedFallback = "1";
@@ -446,7 +532,7 @@
     setSpecimen(id) {
       this.activeId = id;
       this.ensureSpecimenLoaded(id);
-      this.flashHit = 0.65;
+      this.flashHit = 0.72;
     }
 
     setBpm(bpm) {
@@ -460,6 +546,7 @@
     start() {
       if (this.running) return;
       this.running = true;
+      this.resize();
       this.ensureSpecimenLoaded(this.activeId);
       this.lastTs = performance.now();
       const tick = (ts) => {
@@ -506,12 +593,11 @@
     }
 
     _renderFrame(dt) {
-      this.flashHit = Math.max(0, this.flashHit - dt * 2.4);
-      this.tiltX += (this.targetTiltX - this.tiltX) * Math.min(1, dt * 8);
-      this.yawY += (this.targetYawY - this.yawY) * Math.min(1, dt * 8);
+      this.flashHit = Math.max(0, this.flashHit - dt * 2.5);
+      this.tiltX += (this.targetTiltX - this.tiltX) * Math.min(1, dt * 8.5);
+      this.yawY += (this.targetYawY - this.yawY) * Math.min(1, dt * 8.5);
 
       const flap = this._computeFlap();
-
       if (this.gl) {
         this._renderWebGL(flap);
       } else if (this.ctx2d) {
@@ -522,47 +608,61 @@
     _renderWebGL(flap) {
       const gl = this.gl;
       const tex = this.textures.get(this.activeId);
-      const size = this.fboSize;
+      const spec = this._getActiveSpec();
+      const w = this.fboW;
+      const h = this.fboH;
+      const aspect = w / Math.max(1, h);
 
-      // Pass 1: 3D wing-flapping butterfly into offscreen FBO
+      // Pass 1: 3D wing-flapping butterfly with true depth testing & thin-film iridescence
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
-      gl.viewport(0, 0, size, size);
-      gl.clearColor(0.02, 0.024, 0.032, 1.0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.viewport(0, 0, w, h);
+      gl.clearColor(0.0, 0.0, 0.0, 0.0);
+      gl.clearDepth(1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
       if (tex) {
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthFunc(gl.LEQUAL);
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
         gl.useProgram(this.progB);
         gl.bindVertexArray(this.gridVao);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, tex);
 
         gl.uniform1i(gl.getUniformLocation(this.progB, "uTex"), 0);
-        gl.uniform1f(gl.getUniformLocation(this.progB, "uScale"), 0.80);
-        gl.uniform1f(gl.getUniformLocation(this.progB, "uRot"), -0.24);
+        gl.uniform1f(gl.getUniformLocation(this.progB, "uScale"), 0.82);
+        gl.uniform1f(gl.getUniformLocation(this.progB, "uAspect"), aspect);
+        gl.uniform1f(gl.getUniformLocation(this.progB, "uRot"), -0.18);
         gl.uniform1f(gl.getUniformLocation(this.progB, "uFlap"), flap.angle);
         gl.uniform1f(gl.getUniformLocation(this.progB, "uFlapVel"), flap.vel);
         gl.uniform1f(gl.getUniformLocation(this.progB, "uTiltX"), this.tiltX);
         gl.uniform1f(gl.getUniformLocation(this.progB, "uYawY"), this.yawY);
         gl.uniform1f(gl.getUniformLocation(this.progB, "uFlashBoost"), 0.35 + this.flashHit * 1.1);
+        gl.uniform1f(gl.getUniformLocation(this.progB, "uIridescent"), spec.iridescence || 0.0);
 
         gl.drawArrays(gl.TRIANGLES, 0, this.gridVertCount);
+        gl.disable(gl.DEPTH_TEST);
         gl.disable(gl.BLEND);
       }
 
-      // Pass 2: 30-degree diagonal prismatic smear & RGB dispersion post pass
+      // Pass 2: True pixel-space 30-degree diagonal prismatic smear & RGB dispersion
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+      gl.clearColor(0.0, 0.0, 0.0, 0.0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+
       gl.useProgram(this.progP);
       gl.bindVertexArray(this.quadVao);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.fboTex);
 
-      const smearLen = (0.008 + this.smearAmt * 0.055) * (1 + this.flashHit * 2.2);
-      const rgbSplit = (0.002 + this.smearAmt * 0.015) * (1 + this.flashHit * 2.4);
+      const smearLen = (0.005 + this.smearAmt * 0.042) * (1 + this.flashHit * 2.2);
+      const rgbSplit = (0.0015 + this.smearAmt * 0.011) * (1 + this.flashHit * 2.4);
 
       gl.uniform1i(gl.getUniformLocation(this.progP, "uScene"), 0);
+      gl.uniform1f(gl.getUniformLocation(this.progP, "uAspect"), aspect);
       gl.uniform1f(gl.getUniformLocation(this.progP, "uSmearLen"), smearLen);
       gl.uniform1f(gl.getUniformLocation(this.progP, "uRgbSplit"), rgbSplit);
       gl.uniform1f(gl.getUniformLocation(this.progP, "uFlashHit"), this.flashHit);
@@ -576,18 +676,17 @@
       const ctx = this.ctx2d;
       const w = this.canvas.width;
       const h = this.canvas.height;
-      ctx.fillStyle = "#050608";
-      ctx.fillRect(0, 0, w, h);
+      ctx.clearRect(0, 0, w, h);
 
       const img = this.images.get(this.activeId);
       if (!img) return;
+      const sz = Math.min(w, h) * 0.78;
       ctx.save();
       ctx.translate(w * 0.5, h * 0.5);
-      ctx.rotate(-0.22 + this.yawY * 0.3);
+      ctx.rotate(-0.18 + this.yawY * 0.25);
       const sx = 0.72 + Math.cos(flap.angle) * 0.24;
-      const sy = 0.84;
-      ctx.scale(sx, sy);
-      ctx.drawImage(img, -w * 0.42, -h * 0.42, w * 0.84, h * 0.84);
+      ctx.scale(sx, 0.86);
+      ctx.drawImage(img, -sz * 0.5, -sz * 0.5, sz, sz);
       ctx.restore();
     }
   }
