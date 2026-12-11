@@ -418,6 +418,8 @@
   let userPausedFinaleVideo = false;
   let userMutedAudio = false;
   let audioUnlockAttached = false;
+  let audioStarting = false;
+  let autoplayBlocked = false;
   let videoPreloaded = false;
   let videoPhaseSynced = false;
 
@@ -592,9 +594,20 @@
       if (SCREENSHOT_MODE) {
         siteSoundBtn.textContent = "Sound";
         siteSoundBtn.setAttribute("aria-pressed", "false");
+        siteSoundBtn.classList.remove("is-awaiting-sound");
+      } else if (playing) {
+        autoplayBlocked = false;
+        siteSoundBtn.textContent = "Sound on";
+        siteSoundBtn.setAttribute("aria-pressed", "true");
+        siteSoundBtn.classList.remove("is-awaiting-sound");
+      } else if (autoplayBlocked && !userMutedAudio) {
+        siteSoundBtn.textContent = "Play sound";
+        siteSoundBtn.setAttribute("aria-pressed", "false");
+        siteSoundBtn.classList.add("is-awaiting-sound");
       } else {
-        siteSoundBtn.textContent = playing ? "Sound on" : "Sound";
-        siteSoundBtn.setAttribute("aria-pressed", playing ? "true" : "false");
+        siteSoundBtn.textContent = "Sound";
+        siteSoundBtn.setAttribute("aria-pressed", "false");
+        siteSoundBtn.classList.remove("is-awaiting-sound");
       }
     }
     if (videoPlayBtn && finaleVideoEl) {
@@ -605,19 +618,32 @@
   }
 
   // Web Audio AnalyserNode wiring for real sub-kick & hi-hat reactivity
+  // Never route HTMLAudioElement into a suspended AudioContext (would silence audio in Safari/Chrome!)
   function ensureAudioAnalyser() {
     if (analyser || !siteAudio || SCREENSHOT_MODE) return;
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;
     try {
-      audioCtx = new Ctx();
-      const src = audioCtx.createMediaElementSource(siteAudio);
-      analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 256;
-      analyser.smoothingTimeConstant = 0.78;
-      src.connect(analyser);
-      analyser.connect(audioCtx.destination);
-      freqData = new Uint8Array(analyser.frequencyBinCount);
+      if (!audioCtx) audioCtx = new Ctx();
+      const wire = () => {
+        if (analyser || !audioCtx || audioCtx.state !== "running") return;
+        try {
+          const src = audioCtx.createMediaElementSource(siteAudio);
+          analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 256;
+          analyser.smoothingTimeConstant = 0.78;
+          src.connect(analyser);
+          analyser.connect(audioCtx.destination);
+          freqData = new Uint8Array(analyser.frequencyBinCount);
+        } catch (_) {
+          analyser = null;
+        }
+      };
+      if (audioCtx.state === "running") {
+        wire();
+      } else {
+        audioCtx.resume().then(wire).catch(() => {});
+      }
     } catch (_) {
       analyser = null;
     }
@@ -658,42 +684,64 @@
   }
 
   function startSiteAudioPlayback(fromUserGesture) {
-    if (!siteAudio || SCREENSHOT_MODE) return Promise.resolve(false);
-    // Avoid iOS Safari Web Audio silence trap: only attach AudioContext on a genuine user gesture!
-    if (fromUserGesture) {
-      ensureAudioAnalyser();
-      if (audioCtx && audioCtx.state !== "running") {
-        audioCtx.resume().catch(() => {});
-      }
+    if (!siteAudio || SCREENSHOT_MODE || userMutedAudio) return Promise.resolve(false);
+    if (!siteAudio.paused && !siteAudio.muted) {
+      autoplayBlocked = false;
+      if (siteAudio.volume > 0.75) siteAudio.volume = 0.72;
+      if (fromUserGesture) ensureAudioAnalyser();
+      syncAudioAndVideoLabels();
+      return Promise.resolve(true);
     }
+    if (audioStarting) return Promise.resolve(false);
+    audioStarting = true;
+
     siteAudio.muted = false;
-    siteAudio.volume = 0.02;
+    siteAudio.volume = document.hidden ? 0.72 : 0.16;
+
+    // Call play() synchronously inside the gesture tick before any async Web Audio setup
     const p = siteAudio.play();
+    const onSuccess = () => {
+      audioStarting = false;
+      autoplayBlocked = false;
+      if (fromUserGesture) ensureAudioAnalyser();
+      if (document.hidden) {
+        siteAudio.volume = 0.72;
+      } else {
+        rampAudioVolume(0.72, 260);
+      }
+      syncAudioAndVideoLabels();
+      return true;
+    };
+
     if (p && typeof p.then === "function") {
       return p
-        .then(() => {
-          rampAudioVolume(0.72, 350);
-          syncAudioAndVideoLabels();
-          return true;
-        })
+        .then(onSuccess)
         .catch(() => {
+          audioStarting = false;
+          if (!userMutedAudio) autoplayBlocked = true;
           syncAudioAndVideoLabels();
           return false;
         });
     }
-    rampAudioVolume(0.72, 350);
-    syncAudioAndVideoLabels();
-    return Promise.resolve(true);
+    return Promise.resolve(onSuccess());
   }
 
-  // Seamless site-wide looping soundtrack autoplay with valid-gesture unlock (no non-activating wheel)
+  // Seamless site-wide looping soundtrack autoplay on open + instant first-gesture unlock
   function initSiteAudio() {
     if (!siteAudio || SCREENSHOT_MODE) {
       syncAudioAndVideoLabels();
       return;
     }
 
-    const unlockEvents = ["pointerdown", "click", "touchend", "keydown"];
+    const unlockEvents = [
+      "pointerdown",
+      "mousedown",
+      "touchstart",
+      "touchend",
+      "click",
+      "keydown",
+      "wheel",
+    ];
 
     function detachUnlock() {
       if (!audioUnlockAttached) return;
@@ -712,12 +760,9 @@
         detachUnlock();
         return;
       }
-      ensureAudioAnalyser();
-      if (audioCtx && audioCtx.state !== "running") {
-        audioCtx.resume().catch(() => {});
-      }
-      if (!siteAudio.paused) {
-        detachUnlock();
+      if (!siteAudio.paused && !siteAudio.muted) {
+        ensureAudioAnalyser();
+        if (analyser) detachUnlock();
         syncAudioAndVideoLabels();
         return;
       }
@@ -734,15 +779,24 @@
       }
     }
 
+    function retryAutoplay() {
+      if (userMutedAudio || !siteAudio.paused) return;
+      startSiteAudioPlayback(false);
+    }
+
     siteAudio.addEventListener("play", () => {
+      autoplayBlocked = false;
       if (audioCtx && audioCtx.state !== "running") {
         audioCtx.resume().catch(() => {});
       }
       syncAudioAndVideoLabels();
     });
     siteAudio.addEventListener("pause", syncAudioAndVideoLabels);
+    siteAudio.addEventListener("canplay", retryAutoplay, { once: true });
+    window.addEventListener("load", retryAutoplay, { once: true });
+    window.addEventListener("pageshow", retryAutoplay);
 
-    // Boot autoplay directly on HTMLAudioElement (zero AudioContext until user gesture)
+    // Boot unmuted autoplay immediately; if browser policy blocks it, unlock on first gesture anywhere
     attachUnlock();
     startSiteAudioPlayback(false);
   }
@@ -1272,9 +1326,11 @@
       siteSoundBtn.addEventListener("click", () => {
         if (siteAudio.paused || siteAudio.muted || userMutedAudio) {
           userMutedAudio = false;
+          autoplayBlocked = false;
           startSiteAudioPlayback(true);
         } else {
           userMutedAudio = true;
+          autoplayBlocked = false;
           siteAudio.pause();
           syncAudioAndVideoLabels();
         }

@@ -365,6 +365,27 @@ html.is-screenshot *::after {
   border-color: var(--ink-primary);
 }
 
+.btn-quiet.is-awaiting-sound {
+  border-color: rgba(99, 200, 255, 0.78);
+  box-shadow: 0 0 0 1px rgba(99, 200, 255, 0.24), 0 0 18px rgba(99, 200, 255, 0.22);
+  animation: sound-invite 2.2s ease-in-out infinite;
+}
+
+@keyframes sound-invite {
+  0%, 100% {
+    box-shadow: 0 0 0 1px rgba(99, 200, 255, 0.22), 0 0 14px rgba(99, 200, 255, 0.16);
+  }
+  50% {
+    box-shadow: 0 0 0 2px rgba(99, 200, 255, 0.45), 0 0 24px rgba(99, 200, 255, 0.34);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-quiet.is-awaiting-sound {
+    animation: none;
+  }
+}
+
 body.light-trap:not(.moth-covered) .btn-quiet {
   background-color: #0c0f14;
   color: #f2f4f7;
