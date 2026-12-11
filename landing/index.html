@@ -44,13 +44,15 @@
   <body>
     <audio
       id="site-audio"
-      src="assets/audio/soundtrack.m4a"
       loop
       autoplay
       playsinline
       preload="auto"
-      crossorigin="anonymous"
-    ></audio>
+    >
+      <source src="assets/audio/soundtrack.m4a" type="audio/mp4" />
+      <source src="assets/audio/soundtrack.mp3" type="audio/mpeg" />
+      <source src="assets/audio/soundtrack.ogg" type="audio/ogg" />
+    </audio>
 
     <div id="stage-loader" class="stage-loader" aria-hidden="true">
       <div class="loader-inner">
