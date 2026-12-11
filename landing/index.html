@@ -39,7 +39,7 @@
       type="font/woff2"
       crossorigin
     />
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="styles.css?v=5" />
   </head>
   <body>
     <audio
@@ -49,9 +49,9 @@
       playsinline
       preload="auto"
     >
-      <source src="assets/audio/soundtrack.m4a" type="audio/mp4" />
       <source src="assets/audio/soundtrack.mp3" type="audio/mpeg" />
       <source src="assets/audio/soundtrack.ogg" type="audio/ogg" />
+      <source src="assets/audio/soundtrack.m4a" type="audio/mp4" />
     </audio>
 
     <div id="stage-loader" class="stage-loader" aria-hidden="true">
@@ -82,6 +82,27 @@
         aria-pressed="false"
       >
         Light mode
+      </button>
+    </div>
+
+    <!-- Minimal Bottom-Right Sound Toggle (Always visible above every canvas) + Scene 6 Pause/Play -->
+    <div id="stage-controls" class="stage-controls" aria-label="Audio and playback controls">
+      <button
+        type="button"
+        id="video-play-btn"
+        class="btn btn-secondary is-hidden-ctrl"
+        aria-pressed="false"
+        hidden
+      >
+        Pause
+      </button>
+      <button
+        type="button"
+        id="site-sound-btn"
+        class="btn btn-quiet"
+        aria-pressed="false"
+      >
+        Sound
       </button>
     </div>
 
@@ -320,27 +341,6 @@
         </button>
       </div>
 
-      <!-- Minimal Bottom-Right Sound Toggle (Visible from p = 0) + Scene 6 Pause/Play -->
-      <div id="stage-controls" class="stage-controls" aria-label="Audio and playback controls">
-        <button
-          type="button"
-          id="video-play-btn"
-          class="btn btn-secondary is-hidden-ctrl"
-          aria-pressed="false"
-          hidden
-        >
-          Pause
-        </button>
-        <button
-          type="button"
-          id="site-sound-btn"
-          class="btn btn-quiet"
-          aria-pressed="false"
-        >
-          Sound
-        </button>
-      </div>
-
       <!-- Story Copy Overlays (Positioned inside verified calm dark copy pockets) -->
       <div class="copy-stage">
         <article
@@ -494,7 +494,7 @@
     <script src="atmosphere.js"></script>
     <script src="uv-prism.js"></script>
     <script src="moth-swarm.js"></script>
-    <script src="atlas3d.js"></script>
-    <script src="app.js"></script>
+    <script src="atlas3d.js?v=5"></script>
+    <script src="app.js?v=5"></script>
   </body>
 </html>

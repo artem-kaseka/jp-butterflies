@@ -428,10 +428,14 @@
   let cachedQuietRects = [];
   const warmedScenes = new Set([1]);
 
-  // Web Audio AnalyserNode state
-  let audioCtx = null;
-  let analyser = null;
-  let freqData = null;
+  // Fallback Web Audio Buffer player (only used if native <audio>.play() fails on a user click)
+  let fallbackCtx = null;
+  let fallbackGain = null;
+  let fallbackBuffer = null;
+  let fallbackSource = null;
+  let fallbackPlaying = false;
+  let fallbackStartCtxTime = 0;
+  let fallbackOffsetSec = 0;
   let smoothSubKick = 0;
   let smoothAirHat = 0;
 
@@ -588,9 +592,101 @@
     }
   }
 
+  function isSoundPlaying() {
+    const htmlPlaying = Boolean(siteAudio && !siteAudio.paused && !siteAudio.muted);
+    return (htmlPlaying || fallbackPlaying) && !userMutedAudio;
+  }
+
+  function getSoundTimeSec() {
+    if (siteAudio && !siteAudio.paused && !siteAudio.muted) {
+      return siteAudio.currentTime || 0;
+    }
+    if (fallbackPlaying && fallbackCtx) {
+      const dur = (fallbackBuffer && fallbackBuffer.duration) || 15.0;
+      return (fallbackOffsetSec + Math.max(0, fallbackCtx.currentTime - fallbackStartCtxTime)) % dur;
+    }
+    return -1;
+  }
+
+  function stopWebAudioFallback() {
+    if (fallbackSource) {
+      if (fallbackPlaying && fallbackCtx) {
+        const dur = (fallbackBuffer && fallbackBuffer.duration) || 15.0;
+        fallbackOffsetSec =
+          (fallbackOffsetSec + Math.max(0, fallbackCtx.currentTime - fallbackStartCtxTime)) % dur;
+      }
+      try {
+        fallbackSource.stop();
+        fallbackSource.disconnect();
+      } catch (_) {}
+      fallbackSource = null;
+    }
+    fallbackPlaying = false;
+  }
+
+  function pauseAllSound() {
+    userMutedAudio = true;
+    autoplayBlocked = false;
+    audioStarting = false;
+    stopWebAudioFallback();
+    if (siteAudio) {
+      siteAudio.muted = true;
+      siteAudio.pause();
+    }
+    syncAudioAndVideoLabels();
+  }
+
+  async function startWebAudioFallback() {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx || userMutedAudio) return false;
+    try {
+      if (!fallbackCtx) {
+        fallbackCtx = new Ctx();
+        fallbackGain = fallbackCtx.createGain();
+        fallbackGain.gain.value = 0.72;
+        fallbackGain.connect(fallbackCtx.destination);
+      }
+      if (fallbackCtx.state !== "running") {
+        await fallbackCtx.resume();
+      }
+      if (!fallbackBuffer) {
+        const urls = [
+          "assets/audio/soundtrack.mp3",
+          "assets/audio/soundtrack.ogg",
+          "assets/audio/soundtrack.m4a",
+        ];
+        for (const u of urls) {
+          try {
+            const resp = await fetch(u);
+            if (!resp.ok) continue;
+            const ab = await resp.arrayBuffer();
+            fallbackBuffer = await fallbackCtx.decodeAudioData(ab);
+            if (fallbackBuffer) break;
+          } catch (_) {}
+        }
+      }
+      if (!fallbackBuffer || userMutedAudio) return false;
+      stopWebAudioFallback();
+      const src = fallbackCtx.createBufferSource();
+      src.buffer = fallbackBuffer;
+      src.loop = true;
+      src.connect(fallbackGain);
+      const offset = fallbackOffsetSec % (fallbackBuffer.duration || 15.0);
+      src.start(0, offset);
+      fallbackSource = src;
+      fallbackStartCtxTime = fallbackCtx.currentTime;
+      fallbackPlaying = true;
+      autoplayBlocked = false;
+      syncAudioAndVideoLabels();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   function syncAudioAndVideoLabels() {
     if (siteSoundBtn && siteAudio) {
-      const playing = !siteAudio.paused && !siteAudio.muted && !userMutedAudio;
+      const playing = isSoundPlaying();
       if (SCREENSHOT_MODE) {
         siteSoundBtn.textContent = "Sound";
         siteSoundBtn.setAttribute("aria-pressed", "false");
@@ -617,16 +713,15 @@
     }
   }
 
-  // Phase-locked 128 BPM kick & offbeat hi-hat envelopes from native <audio>.currentTime
-  // (Avoids createMediaElementSource, which silences <audio> on Safari/WebKit and CORS-cached Chrome)
+  // Phase-locked 128 BPM kick & offbeat hi-hat envelopes from live soundtrack clock
   const BEAT_SEC_128 = 60 / 128;
   function sampleAudioBands(dt) {
-    if (!siteAudio || siteAudio.paused || siteAudio.muted) {
+    const t = getSoundTimeSec();
+    if (t < 0) {
       smoothSubKick = Math.max(0, smoothSubKick - dt * 4);
       smoothAirHat = Math.max(0, smoothAirHat - dt * 5);
       return { subKick: smoothSubKick, airHat: smoothAirHat };
     }
-    const t = siteAudio.currentTime || 0;
     const beatPos = (t % BEAT_SEC_128) / BEAT_SEC_128;
     const hatPos = ((t + BEAT_SEC_128 * 0.5) % BEAT_SEC_128) / BEAT_SEC_128;
     const rawKick = Math.exp(-beatPos * 7.5);
@@ -638,15 +733,22 @@
 
   function startSiteAudioPlayback(fromUserGesture) {
     if (!siteAudio || SCREENSHOT_MODE || userMutedAudio) return Promise.resolve(false);
-    if (!siteAudio.paused && !siteAudio.muted) {
+    if (isSoundPlaying()) {
       autoplayBlocked = false;
-      siteAudio.volume = 0.72;
+      if (siteAudio && !siteAudio.paused) siteAudio.volume = 0.72;
       syncAudioAndVideoLabels();
       return Promise.resolve(true);
     }
     // Never ignore an explicit user gesture even if an earlier boot play() is still settling
     if (audioStarting && !fromUserGesture) return Promise.resolve(false);
     audioStarting = true;
+
+    // If native <audio> errored or never found a source, force reload before playing
+    if (siteAudio.error || siteAudio.networkState === 3) {
+      try {
+        siteAudio.load();
+      } catch (_) {}
+    }
 
     siteAudio.muted = false;
     siteAudio.volume = 0.72;
@@ -655,6 +757,7 @@
     const onSuccess = () => {
       audioStarting = false;
       autoplayBlocked = false;
+      stopWebAudioFallback();
       siteAudio.muted = false;
       siteAudio.volume = 0.72;
       syncAudioAndVideoLabels();
@@ -666,6 +769,16 @@
         .then(onSuccess)
         .catch(() => {
           audioStarting = false;
+          // On a real user gesture, automatically fall back to Web Audio buffer playback
+          if (fromUserGesture && !userMutedAudio) {
+            return startWebAudioFallback().then((ok) => {
+              if (!ok && !userMutedAudio) {
+                autoplayBlocked = true;
+                syncAudioAndVideoLabels();
+              }
+              return ok;
+            });
+          }
           if (!userMutedAudio) autoplayBlocked = true;
           syncAudioAndVideoLabels();
           return false;
@@ -1269,17 +1382,12 @@
     if (siteSoundBtn && siteAudio) {
       siteSoundBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        if (siteAudio.paused || siteAudio.muted || userMutedAudio) {
+        if (!isSoundPlaying()) {
           userMutedAudio = false;
           autoplayBlocked = false;
           startSiteAudioPlayback(true);
         } else {
-          userMutedAudio = true;
-          autoplayBlocked = false;
-          audioStarting = false;
-          siteAudio.muted = true;
-          siteAudio.pause();
-          syncAudioAndVideoLabels();
+          pauseAllSound();
         }
       });
     }
@@ -1491,8 +1599,7 @@
       smoothVelocity += (instVel - smoothVelocity) * Math.min(1, dt * 10);
 
       const { subKick, airHat } = sampleAudioBands(dt);
-      const audioTime =
-        siteAudio && !siteAudio.paused && !siteAudio.muted ? siteAudio.currentTime : -1;
+      const audioTime = getSoundTimeSec();
 
       const transitionBoost = renderStageAtP(currentP, elapsedSec);
       syncQuietZonesIfChanged(false);
